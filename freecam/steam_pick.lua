@@ -4,8 +4,12 @@
 -- scene-graph count, since the transform getters do not check either.
 local M={}
 local helldiver='4d1c334d294dfa97'
--- Feet, waist and head height above the root, so tall and short rigs both hit.
-local heights={0,.9,1.8}
+-- Feet, waist, head and large-rig body height above the root.
+local heights={0,.9,1.6,3}
+-- A hit must lie within this world distance of the camera (DoF focus tops out
+-- at 200 m) and within BODY metres of the click ray, or within the screen
+-- radius while still no more than REACH metres off the ray.
+M.max_distance,M.body,M.reach=200,.6,1.5
 -- Named body joints from the same stock 107-node rig used by the pose bank.
 -- Read on explicit picks only; never retain engine vectors or unit handles.
 local body_nodes={'hips','chest','head','l_shoulder','l_elbow','l_hand','r_shoulder','r_elbow','r_hand',
@@ -71,10 +75,12 @@ function M.new(sr)
   local surface
   if surface_depth~=nil then
    if type(surface_depth)~='number'or surface_depth~=surface_depth or surface_depth<=0 or surface_depth>=10000 then return nil,'No visible surface under the pointer'end
+   if surface_depth>M.max_distance then return nil,'No character within '..M.max_distance..' m'end
    local sx,sy=(x/width*2-1)*tangent*aspect,(y/height*2-1)*tangent
    surface={};for i=1,3 do surface[i]=p[i]+surface_depth*(f[i]+r[i]*sx+u[i]*sy)end
   end
   if audit then audit.surface=surface;audit.candidates=0;audit.hits={};audit.rigs={} end
+  local metres=2*tangent/height -- world metres per pixel at unit depth
   local best,best_score,best_depth,best_body
   for _,unit in pairs(units)do if type(unit)=='userdata'then
    local ok,score,depth,center,geometry=pcall(function()
@@ -119,7 +125,7 @@ function M.new(sr)
     for _,h in ipairs(heights)do
      local dx,dy,dz=x0-p[1],y0-p[2],z0+h-p[3]
      local z=dx*f[1]+dy*f[2]+dz*f[3]
-     if z>.3 then
+     if z>.3 and z<=M.max_distance then
       local sx=width/2+(dx*r[1]+dy*r[2]+dz*r[3])/z/(tangent*aspect)*width/2
       local sy=height/2+(dx*u[1]+dy*u[2]+dz*u[3])/z/tangent*height/2
       local d=math.sqrt((sx-x)^2+(sy-y)^2)
@@ -135,7 +141,9 @@ function M.new(sr)
      end
     end
     local reach=surface and math.max(radius,.35/surface_depth/tangent*height/2)or radius
-    if nearest and nearest<=reach then return nearest,depth,{x0,y0,z0+heights[2]},audit and'upright-capsule'or nil end
+    -- Screen radius alone spans metres at range: cap the miss in world metres too.
+    local off=nearest and nearest*depth*metres
+    if nearest and(off<=M.body or nearest<=reach and off<=M.reach)then return nearest,depth,{x0,y0,z0+heights[2]},audit and'upright-capsule'or nil end
    end)
    if audit and ok and score then
     audit.candidates=audit.candidates+1
@@ -153,8 +161,12 @@ function M.new(sr)
    -- than their actual subject; do not let that proxy steal a real body hit.
    -- Occluded bodies still fail the surface/joint test above.
    local body=geometry=='body-joints'
-   if ok and score and(not best_score or body and not best_body or body==best_body and
-    (score<best_score-4 or math.abs(score-best_score)<=4 and depth<best_depth))then
+   -- Without a surface sample nothing proves occlusion: the nearest along the
+   -- view wins, and within half a metre the one closer to the ray.
+   local better=ok and score and(not best_score or body and not best_body or body==best_body and(surface and
+    (score<best_score-4 or math.abs(score-best_score)<=4 and depth<best_depth)or not surface and
+    (depth<best_depth-.5 or math.abs(depth-best_depth)<=.5 and score<best_score)))
+   if better then
     best,best_score,best_depth,best_body={unit=unit,center=center},score,depth,body
     if audit then audit.geometry=geometry;audit.center=center;audit.score=score end
    end
