@@ -847,8 +847,22 @@ function M.new(host,sr,deps,service)
   if wanted.updates>0 then return end
   self.pending_pose=nil
   local ok,why
-  if wanted.frame then ok,why=subject_action('apply_frame',wanted.frame,true)else ok,why=subject_action('apply',wanted.id,true)end
+  if wanted.frame then ok,why=self.apply_bone_frame(wanted.frame,true)else ok,why=subject_action('apply',wanted.id,true)end
   if not ok then notice(why)end
+ end
+ -- A bone edit the Helldiver cannot hold (a refused write, or the game putting the body's own
+ -- bone mode back) put the pose into recovery: the bone rows were switched off, so the Windows
+ -- build hid them and nothing could be undone (Discord, Devist8er, 2026-11-11: "everything
+ -- instantly freezes and takes away your ability to undo it"). Recover on the spot instead, else
+ -- give the pose up; the working edits stay in the editor and the next change applies them again.
+ function self.apply_bone_frame(frame,settled)
+  local ok,why=subject_action('apply_frame',frame,settled)
+  if ok or not subject_pending then return ok,why end
+  local detail=subject_status and type(subject_status.detail)=='string'and'; '..subject_status.detail or''
+  pcall(host.log,'Bone edit could not be held ('..tostring(why)..detail..'); releasing the pose, the edits are kept')
+  local settled_ok,issue=self.settle_pending_pose()
+  if not settled_ok then return false,issue end
+  return false,'That bone edit could not be held, so the pose was released. Your edits are kept: change a bone to apply them again'
  end
  -- Pose editor glue. Methods and fields, never locals or tick upvalues: M.new
  -- is at Lua 5.1's 200-local limit and tick at its 60-upvalue limit.
@@ -1005,7 +1019,7 @@ function M.new(host,sr,deps,service)
   end
   if kind=='load'then
    local frame,why=store.load(entry.number);if not frame then return refuse(why)end
-   local ok;ok,why=subject_action('apply_frame',frame);if not ok then return refuse(why)end
+   local ok;ok,why=self.apply_bone_frame(frame);if not ok then return refuse(why)end
    if editor then editor.rebase(frame,frame.label);self.sync_bone_rows()end
    return done('Loaded '..string.format('%02d',entry.number))
   end
@@ -1055,7 +1069,7 @@ function M.new(host,sr,deps,service)
   end
   self.bone_notice=nil
   local frame=editor.compose_frame()
-  local ok,why=subject_action('apply_frame',frame)
+  local ok,why=self.apply_bone_frame(frame)
   if not ok then notice(why)end
   if texts.bone_status then texts.bone_status.label=self.bone_status()end
  end

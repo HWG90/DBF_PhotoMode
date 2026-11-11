@@ -53,6 +53,41 @@ do -- a weapon swap during bone editing (Discord 2026-11-09): the game re-places
  assert(f.runtime.handle.set('freeze_player',false)and f.rate==1,'Resume runs time again')
  assert(f.b.nodes[70].q[4]==f.original_b[70].q[4]and f.b.mode=='position_and_rotation','The pose is released')
 end
+-- A bone edit the Helldiver cannot hold put the pose into recovery: the bone rows were switched
+-- off, so the Windows build hid them and nothing could be undone (Discord, Devist8er, 2026-11-11:
+-- "everything instantly freezes and takes away your ability to undo it", mostly with the hands).
+-- A failed edit now recovers on the spot: the body is put back, or the pose given up when that
+-- cannot be proven; the working edits and the rows stay, and the next change applies them again.
+do -- a refused bone write: the pose is given up, the edits stay
+ local messages={}
+ local f=fixture(function(f)f.log=function(s)messages[#messages+1]=s end end);f.enable();f.select();elbow(f)
+ local function logged(text)for _,m in ipairs(messages)do if m:find(text,1,true)then return true end end;return false end
+ f.runtime.handle.set('bone_bend',30);f.step(.016,1);f.settle();assert(f.subject.status().pose=='edited')
+ f.fail_node=70
+ assert(f.runtime.handle.set('bone_bend',40));f.step(.016,1)
+ local s=f.subject.status();assert(not s.pending and s.state~='posed',s.message)
+ assert(f.subject_calls.abandon==1 and f.b.mode=='position_and_rotation','The pose is given up: bone mode back')
+ assert(f.controls.bone_bend.disabled==false and f.controls.bone_reset.disabled==false and f.controls.bone_reset_all.disabled==false,
+  'The bone rows stay, so the edit can be undone')
+ assert(f.runtime.handle.get('bone_bend')==40,'The working edits stay')
+ assert(logged('Bone edit could not be held'),'The log says what happened')
+ f.fail_node=nil
+ assert(f.runtime.handle.set('bone_bend',50));f.step(.016,1);f.settle()
+ s=f.subject.status();assert(s.state=='posed'and s.pose=='edited',s.message)
+ assert(near(f.b.nodes[70].q,E.compose(f.original_b[70].q,50,0,0)),'The next change applies the edits again')
+ assert(f.runtime.handle.set('freeze_player',false)and f.rate==1)
+end
+do -- the game put the body's own bone mode back: the body is restored, the edits stay
+ local f=fixture();f.enable();f.select();elbow(f)
+ f.runtime.handle.set('bone_bend',30);f.step(.016,1);f.settle();assert(f.subject.status().pose=='edited')
+ f.b.mode='position_and_rotation'
+ assert(f.runtime.handle.set('bone_bend',40));f.step(.016,1)
+ local s=f.subject.status();assert(not s.pending and s.state~='posed',s.message)
+ f.restored();assert((f.subject_calls.abandon or 0)==0,'A provable restoration is not given up')
+ assert(f.controls.bone_bend.disabled==false and f.runtime.handle.get('bone_bend')==40,'The rows and the edits stay')
+ assert(f.runtime.handle.set('bone_bend',45));f.step(.016,1);f.settle()
+ assert(f.subject.status().pose=='edited'and near(f.b.nodes[70].q,E.compose(f.original_b[70].q,45,0,0)),'The next change applies them again')
+end
 do -- subject retires mid-edit
  local f=fixture();f.enable();f.select();elbow(f)
  f.runtime.handle.set('bone_bend',30);f.step(.016,1);f.settle();assert(f.subject.status().pose=='edited')
