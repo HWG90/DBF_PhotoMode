@@ -441,3 +441,47 @@ do
  assert(P.marker_class({Unit={}},{},5)==nil,'No mesh names: no markers, height and bone rules')
  print('Other outfits: skeleton-bound units grouped into helmet, torso, cape and body; foreign and mesh-less units refused passed')
 end
+
+-- A mission world holds far more units than the ship. Live 2026-11-11 (game 26568081) one held
+-- more than 16384, the old scan limit, and Photo Mode refused to open with Handycam hiding on:
+-- 'POV outfit discovery exceeds bound'. World size is not an error. Only a list that cannot be a
+-- unit list is refused: bad keys, or more entries than the Subject backend accepts for a world.
+do
+ local world={};local function matrix(x)return{1,0,0,0,1,0,0,0,1,x,0,1}end
+ local root={name='body',nodes={head=12,chest=11},poses={[1]=10}}
+ -- Two shared bones: Full hide asks for two before it calls a unit attached.
+ local helmet={name='far_helmet',nodes={head=12,chest=11},poses={[1]=10},meshes=5}
+ local function props(n)local all={};for i=1,n do all[i]={name='prop',nodes={},poses={},meshes=0}end;return all end
+ local all=props(20000);all[#all+1]=helmet
+ local listed=all;local logged={}
+ local sr={IdString64={from_hex=function(s)return s end},Matrix4x4={to_elements=function(m)return unpack(m)end},
+  World={units_by_resource=function()return{}end,units=function(w)assert(w==world);return listed end},
+  Unit={alive=function()return true end,world=function()return world end,resource_name=function(u)return u.name end,
+   num_meshes=function(u)return u.meshes end,node=function(_,n)return n end,has_node=function(u,n)return u.nodes[n]~=nil end,
+   num_scene_graph_items=function(u)return #u.poses end,
+   world_pose=function(u,n)return matrix(u==root and(n==6 and 12 or n==7 and 11)or u.nodes[n]or u.poses[n])end}}
+ local frame={explicit_subject=true,identity='mission',root_handle=root,world=world,rig_nodes={{},{},{},{},{},{name='head'},{name='chest'}}}
+ -- Another outfit than the catalog's: the piece sits past the old limit and is still found.
+ local rows=P.association(sr,function(m)logged[#logged+1]=m end,function()return 0 end)
+ local called,found=pcall(rows,frame,'helmet')
+ assert(called,'A world of 20001 units is scanned: '..tostring(found))
+ assert(#found==1 and found[1].unit==helmet and not found.unsettled,'The piece past unit 16384 is found')
+ assert(logged[#logged]:find('scanned=20001',1,true),logged[#logged])
+ -- Full hide and the separate weapons switch snapshot the same world.
+ local scan=P.skeleton_scan(sr,frame,{},function()return 0 end)
+ local extra;for _=1,6000 do extra=scan.tick(frame);if extra then break end end
+ assert(extra and #extra==1 and extra[1].unit==helmet,'Full hide finds the piece past unit 16384')
+ -- Still refused: keys no unit list has, and a list beyond the world limit.
+ for _,key in ipairs({'metadata',0,-1,1.5,math.huge})do
+  listed={[1]=helmet,[key]=all[1]}
+  local ok,why=pcall(rows,frame,'helmet');assert(not ok and tostring(why):find('POV outfit discovery key invalid',1,true),tostring(why))
+  ok,why=pcall(P.skeleton_scan(sr,frame,{},function()return 0 end).tick,frame)
+  assert(not ok and tostring(why):find('Full hide inventory key invalid',1,true),tostring(why))
+ end
+ assert(P.world_units_max==131072,'One world limit, the Subject backend\'s')
+ listed=props(P.world_units_max+1)
+ local ok,why=pcall(rows,frame,'helmet');assert(not ok and tostring(why):find('POV outfit discovery exceeds bound',1,true),tostring(why))
+ ok,why=pcall(P.skeleton_scan(sr,frame,{},function()return 0 end).tick,frame)
+ assert(not ok and tostring(why):find('Full hide inventory exceeds bound',1,true),tostring(why))
+ print('Mission-sized worlds: outfit discovery and Full hide scan 20001 units; bad keys and lists beyond the world limit refused passed')
+end

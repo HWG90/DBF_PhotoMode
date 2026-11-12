@@ -67,6 +67,11 @@ end
 -- by the bones they carry. A cape carries cape1; arm and leg pieces a hand or the hips
 -- (the body, kept in POV); a helmet the head; a torso piece the chest or spine.
 M.probes={'head','chest','spine1','hips','l_hand','r_hand','cape1'}
+-- The most units one world scan accepts. World size is not an error: the ship holds about 2,300
+-- units and missions 4,000 to 11,000, and live 2026-11-11 (game 26568081) one mission held more
+-- than 16384, the limit until then, so Photo Mode refused to open with Handycam hiding on. This
+-- is the Subject backend's limit for the same list; beyond it the list is not a world's units.
+M.world_units_max=131072
 -- A resource name as its 16 hex digits, for the log.
 function M.short(name)
  local text=tostring(name);return text:match('#ID%[(%x+)%]')or text
@@ -156,7 +161,8 @@ function M.association(sr,log,clock)
   local result,scanned,bound,seen={},0,0,{}
   for key,unit in pairs(units)do
    scanned=scanned+1
-   assert(type(key)=='number'and key%1==0 and key>=1 and scanned<=16384,'POV outfit discovery exceeds bound')
+   assert(type(key)=='number'and key%1==0 and key>=1,'POV outfit discovery key invalid')
+   assert(scanned<=M.world_units_max,'POV outfit discovery exceeds bound')
    if unit~=frame.root_handle and U.alive(unit)and U.world(unit)==frame.world then
     local meshes=U.num_meshes(unit)
     if type(meshes)=='number'and meshes%1==0 and meshes>0 and meshes<=128 then
@@ -358,7 +364,8 @@ function M.skeleton_scan(sr,frame,parents,clock,log,weapons_only)
    local units=W.units(s.world);assert(type(units)=='table','Full hide inventory unavailable')
    s.units={};local seen={}
    for key,unit in pairs(units)do
-    assert(type(key)=='number'and key%1==0 and key>=1 and #s.units<16384,'Full hide inventory exceeds bound')
+    assert(type(key)=='number'and key%1==0 and key>=1,'Full hide inventory key invalid')
+    assert(#s.units<M.world_units_max,'Full hide inventory exceeds bound')
     if not seen[unit]then seen[unit]=true;s.units[#s.units+1]=unit end
    end
    s.cursor=1;s.seen[s.root]=true
