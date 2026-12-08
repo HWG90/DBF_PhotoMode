@@ -214,7 +214,7 @@ static int native_hover_height(lua_State *L) {
  }
  const unsigned char height_code[]={0xf3,0x41,0x0f,0x10,0x84,0x24,0x9c,0,0,0};
  unsigned char code[sizeof(height_code)]={};
- if(!rd(game+0x9c6972,code,sizeof(code))||std::memcmp(code,height_code,sizeof(code)))return fail("Hover height consumer differs");
+ if(!rd(game+0xa1a002,code,sizeof(code))||std::memcmp(code,height_code,sizeof(code)))return fail("Hover height consumer differs");
  const double pack_number=native_api.luaL_checknumber(L,1),ref_number=native_api.luaL_checknumber(L,2);
  if(!(pack_number>0&&pack_number<4294967295.0&&ref_number>0&&ref_number<4294967295.0))return fail("Hover entity arguments invalid");
  const uint32_t pack=static_cast<uint32_t>(pack_number),ref=static_cast<uint32_t>(ref_number);

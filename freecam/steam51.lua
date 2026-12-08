@@ -117,7 +117,7 @@ entry={live_lua_api=1,name='War Journalist',
    return mod.require('src/windows_dof_override.lua').new(sr,mod.log,deps.lens,mod.require('src/windows_native_dof.lua'))
   end
   else deps.load_native_lens=function(sr)
-   return mod.require('src/steam_native_lens.lua').new(sr,mod.require('src/host_native.lua'),mod.require('src/steam_lens_model.lua'),deps.lens,'hd2_nativeinfo_d87eb32c96090abf.dll')
+   return mod.require('src/steam_native_lens.lua').new(sr,mod.require('src/host_native.lua'),mod.require('src/steam_lens_model.lua'),deps.lens,'hd2_nativeinfo_d165d51614174ca8.dll')
   end end
   deps.camera_signals=mod.require('src/windows_camera_signals.lua');deps.handycam_ads=mod.require('src/windows_handycam_ads.lua')
   deps.engine_shader_lens=engine_host
@@ -202,7 +202,7 @@ entry={live_lua_api=1,name='War Journalist',
   if not engine_host then deps.input_policy.pointer_clip=function(active)
    if not pointer_native then
     if not active then return true end
-    local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d87eb32c96090abf.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
+    local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d165d51614174ca8.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
     pointer_native=assert(open());assert(type(pointer_native.pointer_clip)=='function','Pointer confinement bridge unavailable')
    end
    return pointer_native.pointer_clip(active and 1 or 0)

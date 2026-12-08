@@ -1,7 +1,6 @@
 local root=rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/'
 local M=dofile(root..'steam_hover_backend.lua') ;local L=M.layout
--- Game build 26926980: hover is not mapped yet (M.unmapped). Lifted for the logic checks below; checked at the end.
-local unmapped=M.unmapped;M.unmapped=nil
+assert(M.unmapped==nil,'Hover rows are mapped for game build 26926980')
 local function le(n,size)local out={};for i=1,size do out[i]=string.char(n%256);n=math.floor(n/256)end;return table.concat(out)end
 local function f32(v)if v~=v then return string.char(0,0,192,127)end;local values={[0]=string.char(0,0,0,0),[2]=string.char(0,0,0,64),[6]=string.char(0,0,192,64)};return assert(values[v],'No native-byte oracle for this fixture value')end
 local function unhex(s)return(s:gsub('%x%x',function(x)return string.char(tonumber(x,16))end))end
@@ -106,7 +105,7 @@ do
 end
 -- Constructor refuses the build/code contract before any data writes.
 for _,change in ipairs({'stamp','size','gate','registry'})do
- local f=fixture();if change=='stamp'then f.u32(f.memory.game+0x88,0)elseif change=='size'then f.u32(f.memory.game+0xd0,0)elseif change=='gate'then f.put(f.memory.game+0x9c6ac7,'\0')else f.put(f.memory.exe+0xa0650,'\0')end
+ local f=fixture();if change=='stamp'then f.u32(f.memory.game+0x88,0)elseif change=='size'then f.u32(f.memory.game+0xd0,0)elseif change=='gate'then f.put(f.memory.game+0xa1a157,'\0')else f.put(f.memory.exe+0xa0650,'\0')end
  assert(not pcall(M.new,f.sr,f.memory)and#f.writes==0)
 end
 do
@@ -142,8 +141,3 @@ do
  local owned=assert(b.snapshot(original));assert(owned.value==0 and b.restore(owned,6),'Joining peer prevented restoring our old owned pack')
 end
 print('Hover cleanup authority: joining peers block acquisition but retain exact old-pack restoration passed')
-if unmapped then
- M.unmapped=unmapped;local ok,why=pcall(fixture);M.unmapped=nil
- assert(not ok and tostring(why):find(unmapped,1,true),'Unmapped hover build accepted')
- print('Hover backend: refuses while the build is not mapped')
-end
