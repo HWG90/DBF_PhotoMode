@@ -2,8 +2,8 @@
 -- contract. Focus needs a CPU depth read; under Chef that is the loader's depth capture.
 local M={}
 local DXGI={R32F=41,R16G16B16A16F=10}
--- The game build the contract was made for (26568081). Any other build keeps the effects off.
-M.build='stingray:4713965ced4e456ae7032d4cd36088a367dbcf93994b1'
+-- The game build the contract was made for (26926980). Any other build keeps the effects off.
+M.build='stingray:4744791554db30f4e24af73aa9b286d220c27960fd8f9'
 -- capture: the host's depth service (chef_host.depth), or nil on a Chef without chef.capture('depth').
 -- The focus sampler asks it; this module only reads the file it asked for, to prove the format.
 function M.new(sr,mod,registry,contract,inspect,capture)
