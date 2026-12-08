@@ -115,7 +115,8 @@ print('Hover data backend: exact build/gates, four-byte ownership, local/old pac
 
 -- Shared defaults are readable, but writes must first obtain a private copy.
 do
- local f,b=fixture();local pool=0x71000000
+ -- Live 26926980 (maps/wj-proton/live/hover_chain_readonly): the resource stream sits at a 2-byte boundary.
+ local f,b=fixture();local pool=0x71000002
  f.remove(f.manager+0x60,200);f.u32(f.manager+0x98,0)
  f.put(f.world+0xf79668,le(pool,8))
  local template='immutable-header'..string.rep('\0',0x99-16)..'\1\1\0'..f32(6)..string.rep('\0',280-0xa0)

@@ -161,7 +161,7 @@ function M.new(sr,memory,completed_update)
    definition=assert(ptr(manager+0xa0,4))+di*0x118
   else
    -- Diagnostic only: observe the default resource without ever writing it.
-   local pool=assert(ptr(owner.world+0xf79668,4));local headers=read(pool,96)
+   local pool=assert(ptr(owner.world+0xf79668,1));local headers=read(pool,96)
    for i=0,5 do if headers:sub(i*16+1,i*16+8)==record.type then
     assert(not definition,'Ambiguous hover template');local index=word(headers,i*16+8);assert(index<3)
     definition=pool+96+index*280
