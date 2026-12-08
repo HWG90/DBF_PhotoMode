@@ -204,6 +204,7 @@ end
 -- Right Shift, Ctrl and Alt are their own keys.
 do
  assert(names[160]=='left shift'and names[161]=='right shift'and names[162]=='left ctrl'and names[163]=='right ctrl'and names[164]=='left alt'and names[165]=='right alt')
+ assert(B.spec(160,names).button=='left shift'and B.spec(162,names).button=='left ctrl','Left-hand codes remain bindable')
  assert(B.spec(161,names).button=='right shift'and B.spec(163,names).button=='right ctrl','The loader is given the right-hand key')
  local api=helper();local hosted=B.new(api,{{id='up_key',label='Move up',default=161}},names)
  assert(hosted.code('up_key')==161 and hosted.label('up_key')=='RIGHT SHIFT')
