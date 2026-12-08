@@ -25,15 +25,15 @@ function M.new(sr,memory)
  local function image(base,stamp)
   local pe=word(base+60);assert(pe>=64 and pe<1048576 and read(base+pe,4)=='PE\0\0'and word(base+pe+8)==stamp,'Subject game build unsupported')
  end
- image(game,0x6af322c1);image(exe,0x6af2d5e6)
+ image(game,0x6b071448);image(exe,0x6b06e80f)
  assert(sr.Application and sr.World and sr.Unit and type(sr.World.units)=='function','Subject Unit API unavailable')
- assert(memory.function_address(sr.Unit.set_mesh_visibility)==exe+0x3f4ca0 and code(exe+0x3f4ca0,'\072\139\209\233\168\248\255\255'),'Subject visibility binding changed')
- assert(code(exe+0x51fe80,'\064\087\072\131\236\048\068\015\182\137\220\000\000\000'),'Subject mesh visibility layout changed')
- assert(code(exe+0xa06d0,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\018\112\161\001'),'Subject Unit registry changed')
+ assert(memory.function_address(sr.Unit.set_mesh_visibility)==exe+0x3f6110 and code(exe+0x3f6110,'\072\139\209\233\168\248\255\255'),'Subject visibility binding changed')
+ assert(code(exe+0x521df0,'\064\087\072\131\236\048\068\015\182\137\220\000\000\000'),'Subject mesh visibility layout changed')
+ assert(code(exe+0xa0650,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001'),'Subject Unit registry changed')
  -- Verified Unit children getter: first child +1D8, next sibling +1E0.
  -- Read the list directly; the game's Lua is_child binding drops its result.
- assert(code(exe+0x28e700,'\072\137\092\036\016\087\072\131\236\032\072\141\185\216\001\000\000')
-  and code(exe+0x28e765,'\072\139\063\139\019\072\129\199\224\001\000\000'),'Subject attachment layout changed')
+ assert(code(exe+0x28e880,'\072\137\092\036\016\087\072\131\236\032\072\141\185\216\001\000\000')
+  and code(exe+0x28e8e5,'\072\139\063\139\019\072\129\199\224\001\000\000'),'Subject attachment layout changed')
  local function lookup(owner,offset,key,limit)
   local data=ptr(owner+offset);local cap=word(owner+offset+8);local empty=word(owner+offset+12);local seed=word(owner+offset+16)
   assert(cap>0 and cap<=4194304,'Subject owner map bounds changed')
@@ -45,10 +45,10 @@ function M.new(sr,memory)
  end
  local function native(ref)
   assert(type(ref)=='number'and ref>0 and ref<4294967295,'Subject render reference invalid')
-  local registry=ptr(exe+0x1ab76f8);local index=ref%4194304;local generation=math.floor(ref/4194304)
+  local registry=ptr(exe+0x1ac08b8);local index=ref%4194304;local generation=math.floor(ref/4194304)
   assert(index<word(registry+0x98)and read(ptr(registry+0xa0)+index,1):byte()==generation,'Subject Unit generation retired')
   local unit=ptr(ptr(registry+0x88)+index*8);local vt=ptr(unit)
-  assert(ptr(vt+0xf8)==exe+0x28d3e0 and ptr(vt+0xc8)==exe+0x293600 and ptr(vt+0x1e8)==exe+0x28e700 and word(unit+8)==ref,'Subject Unit renderer type changed')
+  assert(ptr(vt+0xf8)==exe+0x28d560 and ptr(vt+0xc8)==exe+0x2937a0 and ptr(vt+0x1e8)==exe+0x28e880 and word(unit+8)==ref,'Subject Unit renderer type changed')
   return unit
  end
  local root_cache;local self={}
@@ -88,13 +88,13 @@ function M.new(sr,memory)
   sr.Unit.set_mesh_visibility(part.handle,index,value)
  end
  local function owner()
-  local players=ptr(game+0x2ce1618);local count=word(players+132);assert(count>0 and count<=8,'Local player unavailable')
+  local players=ptr(game+0x2ec4898);local count=word(players+132);assert(count>0 and count<=8,'Local player unavailable')
   local player
   for i=0,count-1 do local record=ptr(players+232+i*8)
    if word(record+20)%2==1 then assert(not player,'Local player ownership ambiguous');player=word(record+8)end
   end
   assert(player,'Local player unavailable');local pi=assert(lookup(players,208,player,8),'Local player not indexed');local game_ref=word(players+936+pi*32)
-  local entities=ptr(game+0x2ce41b8);local ei=assert(lookup(entities,0xf24990,game_ref,4194304),'Local avatar unavailable');local at=entities+0xf349e0+ei*24
+  local entities=ptr(game+0x2ec7478);local ei=assert(lookup(entities,0xf89888,game_ref,4194304),'Local avatar unavailable');local at=entities+0xf998d8+ei*24
   assert(word(at)==0x294dfa97 and word(at+4)==0x4d1c334d and word(at+20)%2==1,'Current local Helldiver ownership required')
   return{players=players,player=player,game_ref=game_ref,entities=entities,avatar=word(at+8),root=word(at+12)}
  end
@@ -123,15 +123,15 @@ function M.new(sr,memory)
   return ok and result==true
  end
  carried=function(local_player)
-  local result={};local inventory=ptr(game+0x2ce18e8);local ii=lookup(inventory,40,local_player.avatar,4194304)
+  local result={};local inventory=ptr(game+0x2ec4b68);local ii=lookup(inventory,40,local_player.avatar,4194304)
   if ii then
    local row=ptr(inventory+80)+ii*48
    for _,offset in ipairs({0,4,8,12,16})do
     local entity=word(row+offset)
     if entity~=0 and entity~=4294967295 then
-     local index=lookup(local_player.entities,0xf1c978,entity,4194304)
+     local index=lookup(local_player.entities,0xf81870,entity,4194304)
      if index then
-      local record=local_player.entities+0xf349e0+index*24
+      local record=local_player.entities+0xf998d8+index*24
       assert(word(record+8)==entity and word(record+20)%2==1,'Carried equipment identity changed')
       result[entity]={ref=word(record+12),weapon=offset~=12}
      end
@@ -143,20 +143,20 @@ function M.new(sr,memory)
  local function chain_manager()
   -- Verified separately from Unit child attachments: ammunition feeds are
   -- independent TwoPointChain Units owned by two carried equipment entities.
-  local manager=ptr(game+0x2ce1d48)
+  local manager=ptr(game+0x2ec4fe0)
   if manager==0 then return end
-  assert(code(game+0x8d76ba,'\072\139\029\135\166\064\002')
-   and code(game+0x8d76e3,'\068\139\067\012\015\087\192\051\201\073\105\192\156\000\000\000\072\003\067\056')
-   and code(game+0x8d7736,'\072\139\067\048\015\071\075\004\137\075\004\072\141\075\024\074\137\060\192\139\087\008')
+  assert(code(game+0x91c14a,'\072\139\029\143\142\090\002')
+   and code(game+0x91c17e,'\068\139\067\012\015\087\192\051\201\073\105\192\156\000\000\000\072\003\067\056')
+   and code(game+0x91c1d1,'\072\139\067\048\015\071\075\004\137\075\004\072\141\075\024\074\137\060\192\139\087\008')
    ,'Subject chain constructor layout changed')
   assert(manager>=65536 and manager<2^47,'Subject chain manager unavailable')
   local capacity,count=word(manager),word(manager+8)
   assert(capacity>0 and capacity<=384 and count<=capacity,'Subject chain bounds changed')
   if count==0 then return manager,count end
-  -- The pool lookup that reads this manager (game+0x8d6f10 loads 0x2ce1d48). The 0x8c6eb9 and
+  -- The pool lookup that reads this manager (game+0x91b9a0 loads 0x2ec4fe0). The 0x8c6eb9 and
   -- 0x8c567f witnesses came from the pre-10/20 build and matched neither 26088801 nor 26251122;
   -- the row stride and base are witnessed by the constructor above.
-  assert(code(game+0x8d6f29,'\068\139\073\032\068\139\081\040\068\015\175\210\065\141\121\255\069\133\201\116\051\076\139\089\024'),'Subject chain layout changed')
+  assert(code(game+0x91b9b9,'\068\139\073\032\068\139\081\040\068\015\175\210\065\141\121\255\069\133\201\116\051\076\139\089\024'),'Subject chain layout changed')
   assert(manager>=65536 and manager<2^47,'Subject chain manager unavailable')
   local capacity,count=word(manager),word(manager+8)
   assert(capacity>0 and capacity<=384 and count<=capacity,'Subject chain bounds changed')
@@ -181,8 +181,8 @@ function M.new(sr,memory)
   local player=owner();local key={owner_key(player)}
   local world=assert(sr.Application.main_world(),'Subject world unavailable')
   key[#key+1]=tostring(memory.world_address(world))
-  local avatars=ptr(game+0x2ce1ee0);local ai=assert(lookup(avatars,248,player.avatar,word(avatars+0x6c)),'Local avatar renderer unavailable')
-  key[#key+1]=read(avatars+0x546ab0+ai*440+220,120)
+  local avatars=ptr(game+0x2ec5180);local ai=assert(lookup(avatars,248,player.avatar,word(avatars+0x6c)),'Local avatar renderer unavailable')
+  key[#key+1]=read(avatars+0x546c70+ai*440+220,120)
   local equipment=carried(player);local entities={};for entity in pairs(equipment)do entities[#entities+1]=entity end;table.sort(entities)
   local manager,count=chain_manager();key[#key+1]=tostring(manager or 0);key[#key+1]=tostring(count or 0)
   for _,entity in ipairs(entities)do
@@ -235,19 +235,19 @@ function M.new(sr,memory)
  -- unknown reads as well as the known unsafe equipment type.
  function self.can_freeze()
   local current=owner();local key=owner_key(current)
-  local inventory=ptr(game+0x2ce18e8)
+  local inventory=ptr(game+0x2ec4b68)
   assert(inventory>=65536,'Pause inventory unavailable')
   local index=assert(lookup(inventory,40,current.avatar,4194304),'Pause inventory owner unavailable')
   local rows=ptr(inventory+80);local at=rows+index*48+12;local entity=word(at)
   local hover=false;local record,bytes
   if entity~=0 and entity~=4294967295 then
-   local item=assert(lookup(current.entities,0xf1c978,entity,4194304),'Pause backpack unavailable')
-   record=current.entities+0xf349e0+item*24;bytes=read(record,24)
+   local item=assert(lookup(current.entities,0xf81870,entity,4194304),'Pause backpack unavailable')
+   record=current.entities+0xf998d8+item*24;bytes=read(record,24)
    assert(word(record+8)==entity and bytes:byte(21)%2==1,'Pause backpack lifetime changed')
    native(word(record+12))
    hover=bytes:sub(1,8)==string.char(207,102,219,28,79,15,200,94)
   end
-  assert(owner_key(owner())==key and ptr(game+0x2ce18e8)==inventory
+  assert(owner_key(owner())==key and ptr(game+0x2ec4b68)==inventory
    and ptr(inventory+80)==rows and word(at)==entity
    and(not record or read(record,24)==bytes),'Pause backpack changed during check')
   if hover then return false,'Hover Pack pause is being repaired; the camera remains available'end
@@ -298,7 +298,7 @@ function M.new(sr,memory)
  -- The public bone-mode getter dereferences Unit+168 without a null check.
  -- This is distinct from the animation state machine at Unit+178.
  local function pose_component(unit)
-  assert(ptr(ptr(unit)+0x1a8)==exe+0x28d4f0 and code(exe+0x28d4f0,'\072\139\129\104\001\000\000\195'),'Subject bone component layout changed')
+  assert(ptr(ptr(unit)+0x1a8)==exe+0x28d670 and code(exe+0x28d670,'\072\139\129\104\001\000\000\195'),'Subject bone component layout changed')
   local component=ptr(unit+0x168)
   assert(component>=65536 and component<2^47,'Subject bone component unavailable')
   assert(word(component+0x164)<=7,'Subject bone transfer mode changed')
@@ -306,10 +306,10 @@ function M.new(sr,memory)
  end
  function self.pose_frame()
   local frame=self.frame();local unit=native(frame.root_ref)
-  assert(memory.function_address(sr.Unit.animation_bone_mode)==exe+0x3f1c50
-   and memory.function_address(sr.Unit.set_animation_bone_mode)==exe+0x3f1f70
-   and code(exe+0x3f1ca9,'\139\136\100\001\000\000\133\201')
-   and code(exe+0x3f1f60,'\137\184\100\001\000\000'),'Subject bone mode binding changed')
+  assert(memory.function_address(sr.Unit.animation_bone_mode)==exe+0x3f30c0
+   and memory.function_address(sr.Unit.set_animation_bone_mode)==exe+0x3f33e0
+   and code(exe+0x3f3119,'\139\136\100\001\000\000\133\201')
+   and code(exe+0x3f33d0,'\137\184\100\001\000\000'),'Subject bone mode binding changed')
   frame.native=unit;frame.component=pose_component(unit);frame.world_native=ptr(unit+0x18)
   assert(frame.owner_key==owner_key(owner()),'Subject pose owner changed during lookup');return frame
  end
@@ -329,14 +329,14 @@ function M.new(sr,memory)
  function self.ragdoll_frame()
   -- Native avatar telemetry names this exact bit avatar_ragdoll_active.
   -- Validate lazily so unrelated subject controls do not depend on this layout.
-  assert(code(game+0x8f3b01,'\076\139\061\216\227\062\002')
-   and code(game+0x8f3c40,'\076\107\225\120')
-   and code(game+0x8f3e14,'\185\180\130\118\252')
-   and code(game+0x8f3e1e,'\075\139\140\060\128\120\084\000')
-   and code(game+0x8f3e2f,'\072\193\233\036\131\225\001'),'Subject ragdoll layout changed')
+  assert(code(game+0x938d81,'\076\139\061\248\195\088\002')
+   and code(game+0x938ec0,'\076\107\225\120')
+   and code(game+0x939094,'\185\180\130\118\252')
+   and code(game+0x93909e,'\075\139\140\060\064\122\084\000')
+   and code(game+0x9390af,'\072\193\233\038\131\225\001'),'Subject ragdoll layout changed')
   local frame=self.pose_frame();local current=owner()
   assert(frame.owner_key==owner_key(current),'Subject ragdoll owner changed during lookup')
-  local avatars=ptr(game+0x2ce1ee0)
+  local avatars=ptr(game+0x2ec5180)
   assert(avatars>=65536 and avatars<2^47,'Subject ragdoll manager unavailable')
   local capacity=word(avatars+0x6c)
   assert(capacity>0 and capacity<=4096,'Subject ragdoll bounds changed')
@@ -345,12 +345,12 @@ function M.new(sr,memory)
   assert(word(descriptor)==0x294dfa97 and word(descriptor+4)==0x4d1c334d
    and word(descriptor+8)==current.avatar and word(descriptor+12)==frame.root_ref
    and record:byte(21)%2==1,'Subject ragdoll component owner changed')
-  local address=avatars+0x547880+index*0x78;local flags=read(address,8)
+  local address=avatars+0x547a40+index*0x78;local flags=read(address,8)
   -- Read byte 4 rather than a Lua double containing a 64-bit bitset: higher
-  -- active flags must not round away the ragdoll bit at position 36.
-  local active=math.floor(flags:byte(5)/16)%2==1
+  -- active flags must not round away the ragdoll bit at position 38.
+  local active=math.floor(flags:byte(5)/64)%2==1
   assert(self.pose_valid(frame,true)==true and owner_key(owner())==frame.owner_key
-   and ptr(game+0x2ce1ee0)==avatars and word(avatars+0x6c)==capacity
+   and ptr(game+0x2ec5180)==avatars and word(avatars+0x6c)==capacity
    and lookup(avatars,0xf8,current.avatar,capacity)==index
    and ptr(avatars+0x110+index*8)==descriptor and read(descriptor,24)==record
    and read(address,8)==flags,'Subject ragdoll owner changed during readback')
@@ -359,31 +359,31 @@ function M.new(sr,memory)
   return frame
  end
  -- The local avatar's aim point as the game caches it for the weapon: the aim
- -- query writes it at game+0x837e3a and the weapon copies it at 0x78d9aa. Three
- -- floats in the avatar's 0x78-byte record at manager+0x5478a8, beside the
- -- ragdoll flags (+0x547880). Read-only; nothing here feeds back into aiming.
+ -- query writes it at game+0x8796b1 and the weapon copies it at 0x78d9aa. Three
+ -- floats in the avatar's 0x78-byte record at manager+0x547a68, beside the
+ -- ragdoll flags (+0x547a40). Read-only; nothing here feeds back into aiming.
  local aim_layout;local f32=M.f32
  -- Whether a stock Unit handle is the local avatar's root (no handle equality assumed).
  function self.is_local_unit(handle)return type(handle)=='userdata'and memory.handle_ref(handle)==owner().root end
  function self.aim_target()
   if not aim_layout then
-   assert(code(game+0x78d99f,'\072\107\193\120')
-    and code(game+0x78d9aa,'\242\066\015\016\132\008\168\120\084\000\066\139\132\008\176\120\084\000')
-    and code(game+0x837e20,'\073\129\192\168\120\084\000\077\003\199'),'Aim target layout changed')
+   assert(code(game+0x7cabbf,'\072\107\193\120')
+    and code(game+0x7cabca,'\242\066\015\016\132\008\104\122\084\000\066\139\132\008\112\122\084\000')
+    and code(game+0x87969c,'\073\129\192\104\122\084\000\077\003\196'),'Aim target layout changed')
    aim_layout=true
   end
-  local current=owner();local avatars=ptr(game+0x2ce1ee0)
+  local current=owner();local avatars=ptr(game+0x2ec5180)
   assert(avatars>=65536 and avatars<2^47,'Aim avatar manager unavailable')
   local capacity=word(avatars+0x6c);assert(capacity>0 and capacity<=4096,'Aim avatar bounds changed')
   local index=assert(lookup(avatars,0xf8,current.avatar,capacity),'Aim avatar unavailable')
-  local bytes=read(avatars+0x5478a8+index*0x78,12);local point={f32(bytes,0),f32(bytes,4),f32(bytes,8)}
+  local bytes=read(avatars+0x547a68+index*0x78,12);local point={f32(bytes,0),f32(bytes,4),f32(bytes,8)}
   for i=1,3 do assert(point[i]==point[i]and math.abs(point[i])<1e6,'Aim target invalid')end
   return point
  end
  function self.resolve()
   local local_player=owner();local players,player,game_ref,entities,avatar,root=local_player.players,local_player.player,local_player.game_ref,local_player.entities,local_player.avatar,local_player.root
-  local avatars=ptr(game+0x2ce1ee0);local ai=assert(lookup(avatars,248,avatar,word(avatars+0x6c)),'Local avatar renderer unavailable')
-  local clothes=read(avatars+0x546ab0+ai*440+220,120);local refs={};local groups={hide_player={},hide_armour={},hide_weapons={}}
+  local avatars=ptr(game+0x2ec5180);local ai=assert(lookup(avatars,248,avatar,word(avatars+0x6c)),'Local avatar renderer unavailable')
+  local clothes=read(avatars+0x546c70+ai*440+220,120);local refs={};local groups={hide_player={},hide_armour={},hide_weapons={}}
   local function add(ref,group)
    if ref==0 or ref==4294967295 then return end
    refs[ref]=true;group[#group+1]=ref

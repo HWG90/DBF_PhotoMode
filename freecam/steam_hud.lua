@@ -19,11 +19,11 @@ function M.new(sr,log,memory,setter,toggler)
   assert(value>=65536 and value<2^47 and value%8==0,'HUD owner pointer unavailable');return value
  end
  local pe=word(read(game+60,4));assert(pe>=64 and pe<1048576 and read(game+pe,4)=='PE\0\0','HUD PE header differs')
- assert(word(read(game+pe+8,4))==0x6af322c1 and word(read(game+pe+80,4))==0x3382000,'HUD game build unsupported')
+ assert(word(read(game+pe+8,4))==0x6b071448 and word(read(game+pe+80,4))==0x356e000,'HUD game build unsupported')
  local signature='\072\131\236\040\068\139\001\076\139\209\065\139\192\069\139\200\131\224\239\065\131\201\016\132\210\068\015\068\200\068\137\009'
- assert(read(game+0x12e4e20,#signature)==signature,'HUD visibility binding differs')
+ assert(read(game+0x14700d0,#signature)==signature,'HUD visibility binding differs')
  if not setter then
-  local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_85c81f8434fb71a6.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
+  local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d87eb32c96090abf.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
   local native=open();assert(type(native.hud_visible)=='function'and type(native.hud_toggle)=='function','Typed HUD bridge unavailable')
   setter=function(widget,visible)assert(native.hud_visible(widget,visible and 1 or 0))end
   toggler=function(root,expected,value)assert(native.hud_toggle(expected,value,root)==value,'HUD toggle readback differs')end
@@ -33,17 +33,17 @@ function M.new(sr,log,memory,setter,toggler)
  -- Toggle HUD key (live HUD probe, 2026-10-25) and the mission panel does not exist, so only
  -- the widget's own parent is required, and a ship without it simply has no HUD to hide.
  local function identity()
-  local state=p(game+0x2ce1508)
-  local scene=word(read(state+0xac29c,4))
+  local state=p(game+0x2ec4730)
+  local scene=word(read(state+0xae30c,4))
   if scene~=4 and scene~=3 then return nil end
-  local root=p(game+0x2e28788)
-  if read(root+0x24e334,1)~='\1'then return nil end
+  local root=p(game+0x300bdd0)
+  if read(root+0x29b96c,1)~='\1'then return nil end
   local world=sr.Application.main_world();if world==nil then return nil end
   local widget=root+0x820
   if scene==3 then
    local s=read(widget+0xf0,8);if word(s)+word(s:sub(5))*4294967296~=root+0x258 then return nil end
   else
-   local panel=root+0x24e340+0x146940
+   local panel=root+0x29b978+0x14a9b0
    assert(p(widget+0xf0)==root+0x258 and p(panel+0xf0)==widget,'Gameplay HUD parent hierarchy differs')
   end
   return{root=root,widget=widget,state=state,world=world,scene=scene}
@@ -52,7 +52,7 @@ function M.new(sr,log,memory,setter,toggler)
  local function visible(at)return math.floor(word(read(at,4))/16)%2==1 end
  -- On the ship the widget holds only part of the HUD; the rest follows the game's own Toggle
  -- HUD state, the byte its key flips (1 hides). Owned only when we set it from 0.
- local function toggle(at)return read(at.root+0x24e338,1):byte()end
+ local function toggle(at)return read(at.root+0x29b970,1):byte()end
  local function write(entry,value)
   entry.written=value -- A throwing native call can partially apply.
   setter(entry.identity.widget,value)
@@ -85,7 +85,7 @@ function M.new(sr,log,memory,setter,toggler)
    end
    if toggled then
     -- Same UI root, any scene: a scene change must not leave the game's HUD switched off.
-    local found,root=pcall(p,game+0x2e28788)
+    local found,root=pcall(p,game+0x300bdd0)
     if found and root==toggled.root and toggle(toggled)==1 then toggler(root,1,0)end
     toggled=nil
    end

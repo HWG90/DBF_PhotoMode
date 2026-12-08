@@ -10,17 +10,17 @@ local function fixture()
   if f.unreadable then return nil end
   if at==game+60 then return u(128)end
   if at==game+128 then return'PE\0\0'end
-  if at==game+128+8 then return u(0x6af322c1)end
-  if at==game+128+80 then return u(0x3382000)end
-  if at==game+0x12e4e20 then return f.bad_signature and string.rep('\0',#signature)or signature end
-  if at==game+0x2ce1508 then return p(f.state)end
-  if at==game+0x2e28788 then return p(f.root)end
-  if at==f.state+0xac29c then return u(f.scene)end
-  if at==f.root+0x24e334 then return f.uninitialized and'\0'or'\1'end
+  if at==game+128+8 then return u(0x6b071448)end
+  if at==game+128+80 then return u(0x356e000)end
+  if at==game+0x14700d0 then return f.bad_signature and string.rep('\0',#signature)or signature end
+  if at==game+0x2ec4730 then return p(f.state)end
+  if at==game+0x300bdd0 then return p(f.root)end
+  if at==f.state+0xae30c then return u(f.scene)end
+  if at==f.root+0x29b96c then return f.uninitialized and'\0'or'\1'end
   if at==f.root+0x820+0xf0 then return p(f.bad_parent and f.root+0x260 or f.root+0x258)end
-  if at==f.root+0x24e340+0x146940+0xf0 then assert(f.scene==4,'The ship has no mission panel to read');return p(f.root+0x820)end
+  if at==f.root+0x29b978+0x14a9b0+0xf0 then assert(f.scene==4,'The ship has no mission panel to read');return p(f.root+0x820)end
   if at==f.root+0x820 then return u(f.visible and 0x92 or 0x82)end
-  if at==f.root+0x24e338 then return string.char(f.toggle)end
+  if at==f.root+0x29b970 then return string.char(f.toggle)end
   error('Unexpected HUD read '..at..'/'..n)
  end
  local function write(widget,value)

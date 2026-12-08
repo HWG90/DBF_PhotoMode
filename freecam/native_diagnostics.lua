@@ -23,12 +23,12 @@ function M.hud(bridge)
  local function read(at,n)local ok,s=pcall(bridge.read_memory,at,n);if ok and type(s)=='string'and#s==n then return s end end
  local function word(at)local s=read(at,4);return s and s:byte(1)+s:byte(2)*256+s:byte(3)*65536+s:byte(4)*16777216 end
  local function ptr(at)local s=read(at,8);local v=s and word64(s);return v and v>=65536 and v<2^47 and v or nil end
- local state=type(game)=='number'and ptr(game+0x2ce1508);local root=type(game)=='number'and ptr(game+0x2e28788)
- if not root then return'scene '..tostring(state and word(state+0xac29c))..', HUD root unreadable'end
- local widget,panel=root+0x820,root+0x24e340+0x146940
- local flags,panel_flags,near=word(widget),word(panel),read(root+0x24e330,16)
- return string.format('scene %s, hud flag %s, parents widget %s panel %s, widget flags %s (visible %s), panel flags %s (visible %s), root+0x24E330 %s',
-  tostring(state and word(state+0xac29c)),near and tostring(near:byte(5))or'?',ptr(widget+0xf0)==root+0x258 and'ok'or'differs',ptr(panel+0xf0)==widget and'ok'or'differs',
+ local state=type(game)=='number'and ptr(game+0x2ec4730);local root=type(game)=='number'and ptr(game+0x300bdd0)
+ if not root then return'scene '..tostring(state and word(state+0xae30c))..', HUD root unreadable'end
+ local widget,panel=root+0x820,root+0x29b978+0x14a9b0
+ local flags,panel_flags,near=word(widget),word(panel),read(root+0x29b968,16)
+ return string.format('scene %s, hud flag %s, parents widget %s panel %s, widget flags %s (visible %s), panel flags %s (visible %s), root+0x29B968 %s',
+  tostring(state and word(state+0xae30c)),near and tostring(near:byte(5))or'?',ptr(widget+0xf0)==root+0x258 and'ok'or'differs',ptr(panel+0xf0)==widget and'ok'or'differs',
   hex(flags),flags and tostring(math.floor(flags/16)%2)or'?',hex(panel_flags),panel_flags and tostring(math.floor(panel_flags/16)%2)or'?',
   near and(near:gsub('.',function(c)return string.format('%02X',c:byte())end))or'unreadable')
 end

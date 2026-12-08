@@ -3,12 +3,12 @@ local PORT51=mod.require('src/cffi.lua')
 -- hd2_net libraries. Copyright (c) 2026 Link; see vendor/LICENSE-Link.txt.
 -- This backend changes behavior fields and the solo player no-aggro bit only: no clock, pose, velocity, stun,
 -- spawn, despawn, physics API, or game-function invocation.
-local M={game_stamp=0x6af322c1,exe_stamp=0x6af2d5e6}
-M.layout={WORLD=0x2ce41b8,DIRECTOR=0x2ce1ed0,AI=0x2ce1878,BEHAVIOR=0x2ce18f0,DETECTOR=0x2ce16f8,ALERT=0x2ce16d8,
- INVALID=0x2e3f0d0,NET=0x2e38228,GAME_STATE=0x2ce1508,GAME_MODE=0x2ce1850,STATE_VALUE=0xac29c,
- WORLD_ENTITIES=0xf1c978,WORLD_RECORDS=0xf349e0,UNIT_REGISTRY=0x1ab76f8}
-local specs={ai={map=0x2430,list=0x2448,rows=0x2460,stride=0x14},behavior={map=0x40,list=0x58,rows=0x60,stride=0x1f8},
- detector={map=0x30,list=0x48,rows=0x50,stride=0x13f8},alert={map=0x20,list=0x38,rows=0x50,stride=4}}
+local M={game_stamp=0x6b071448,exe_stamp=0x6b06e80f}
+M.layout={WORLD=0x2ec7478,DIRECTOR=0x2ec5170,AI=0x2ec4af8,BEHAVIOR=0x2ec4b70,DETECTOR=0x2ec4980,ALERT=0x2ec4960,
+ INVALID=0x3023028,NET=0x301c190,GAME_STATE=0x2ec4730,GAME_MODE=0x2ec4ad0,STATE_VALUE=0xae30c,
+ WORLD_ENTITIES=0xf81870,WORLD_RECORDS=0xf998d8,UNIT_REGISTRY=0x1ac08b8}
+local specs={ai={map=0x2480,list=0x2498,rows=0x24b0,stride=0x14},behavior={map=0x40,list=0x58,rows=0x60,stride=0x1f8},
+ detector={map=0x30,list=0x48,rows=0x50,stride=0x1418},alert={map=0x20,list=0x38,rows=0x50,stride=4}}
 local bit=PORT51.bit 
 local function word(s,o)local a,b,c,d=s:byte(o+1,o+4);assert(d,'AI data truncated');return a+b*256+c*65536+d*16777216 end
 local function address(s,o)return word(s,o)+word(s,o+4)*4294967296 end
@@ -45,7 +45,7 @@ function M.new(sr,memory)
  local function image(base,stamp)local pe=u32(base+60);assert(pe>=64 and pe<1048576 and read(base+pe,4)=='PE\0\0'and u32(base+pe+8)==stamp,'Enemy behavior build unsupported')end
  image(memory.game,M.game_stamp);image(memory.exe,M.exe_stamp)
  -- Registry fingerprint shared with the already verified local-subject route.
- assert(read(memory.exe+0xa06d0,22)=='\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\018\112\161\001','AI Unit registry changed')
+ assert(read(memory.exe+0xa0650,22)=='\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001','AI Unit registry changed')
  local function map(header,key,copied)
   local h=copied or read(header,24);local data,cap,empty,seed=address(h,0),word(h,8),word(h,12),word(h,16)
   assert(data>=65536 and cap>0 and cap<=1048576 and bit.band(cap,cap-1)==0,'AI map layout changed')
@@ -88,13 +88,13 @@ function M.new(sr,memory)
   local now=memory.now();if now<faction_deadline then return faction_cache end
   faction_deadline=now+.5;faction_cache=nil
   local ok,value=pcall(function()
-   assert(read(memory.game+0x11da7e9,22)=='\076\139\037\024\109\176\001\073\139\156\036\008\227\010\000\076\141\171\248\000\000\000','Mission faction owner reader changed')
-   assert(read(memory.game+0x11da83e,5)=='\065\015\182\069\008','Mission faction byte reader changed')
+   assert(read(memory.game+0x136180a,21)=='\076\139\045\031\047\182\001\073\139\157\120\003\011\000\076\141\187\248\000\000\000','Mission faction owner reader changed')
+   assert(read(memory.game+0x136185e,5)=='\065\015\182\071\008','Mission faction byte reader changed')
    local state=ptr(memory.game+L.GAME_STATE);local mode=ptr(memory.game+L.GAME_MODE)
    if not(state and mode and u32(state+L.STATE_VALUE)==4 and u32(mode+8)==1)then return end
-   local record=ptr(state+0xae308);if not record then return end
+   local record=ptr(state+0xb0378);if not record then return end
    local id=read(record+0x100,1):byte()
-   if ptr(memory.game+L.GAME_STATE)~=state or ptr(state+0xae308)~=record or u32(state+L.STATE_VALUE)~=4 then return end
+   if ptr(memory.game+L.GAME_STATE)~=state or ptr(state+0xb0378)~=record or u32(state+L.STATE_VALUE)~=4 then return end
    return ({[2]='terminids',[3]='automatons',[4]='illuminate'})[id]
   end)
   if ok then faction_cache=value end;return faction_cache
@@ -160,7 +160,7 @@ function M.new(sr,memory)
   local methods=span(vt+0xc8,56)
   local alive=copied_pointer(methods,48,vt+0xf8)
   local visible=copied_pointer(methods,0,vt+0xc8)
-  if alive~=memory.exe+0x28d3e0 or visible~=memory.exe+0x293600 then return end
+  if alive~=memory.exe+0x28d560 or visible~=memory.exe+0x2937a0 then return end
   return ref
  end
  -- Solo Passive owns one player flag, rather than touching every enemy.
@@ -168,12 +168,12 @@ function M.new(sr,memory)
  -- Live solo testing confirmed no aggro; this does not disable AI simulation.
  function self.passive_update(ctx,lease,restore)
   assert(valid_context(ctx),'Passive scene or authority changed')
-  assert(read(memory.game+0x894a30,6)=='\072\169\000\000\000\006' and
-   read(memory.game+0x893015,5)=='\072\015\186\224\025','Passive detector fingerprint changed')
+  assert(read(memory.game+0x8d7d06,7)=='\073\247\192\000\000\000\006' and
+   read(memory.game+0x8d6195,5)=='\072\015\186\224\025','Passive detector fingerprint changed')
   local mask=0x2000000
   local function row(e)
    local ref=unit(ctx,e);if not ref then return end
-   local mgr=ptr(memory.game+0x2ce15e0);if not mgr then return end
+   local mgr=ptr(memory.game+0x2ec4860);if not mgr then return end
    local index=map(mgr+0x18,e);if index==nil then return end
    local list,rows=ptr(mgr+0x30),ptr(mgr+0x38);if not(list and rows)then return end
    local d=ptr(list+index*8);if not d then return end
@@ -192,8 +192,8 @@ function M.new(sr,memory)
    for k in pairs(lease)do lease[k]=nil end
   end
   if restore then clear();return true end
-  local player=ptr(memory.game+0x2ce1618);local handle=player and u32(player+0x3a8)
-  local index=handle and map(ctx.world+0xf24990,handle);local entity=index and u32(ctx.world+L.WORLD_RECORDS+index*24+8)
+  local player=ptr(memory.game+0x2ec4898);local handle=player and u32(player+0x3a8)
+  local index=handle and map(ctx.world+0xf89888,handle);local entity=index and u32(ctx.world+L.WORLD_RECORDS+index*24+8)
   local current=entity and row(entity)
   if lease.entity and(not current or lease.entity~=entity or not matches(current,lease))then clear()end
   assert(current,'Passive player unavailable')
@@ -222,7 +222,7 @@ function M.new(sr,memory)
   local ai=part(manager('AI',copied),specs.ai,e);if not ai or u32(ai)==16 then return nil,'retired'end
   local detector,token=part(manager('DETECTOR',copied),specs.detector,e)
   if not detector then return nil,'Enemy detector component unavailable'end
-  return {kind='detector',entity=e,identity=identity(ctx,e,ref),unit=ref,fields={detector={value=read(detector+0x13f0,1):byte(),address=detector+0x13f0,size=1,token=token}}}
+  return {kind='detector',entity=e,identity=identity(ctx,e,ref),unit=ref,fields={detector={value=read(detector+0x1410,1):byte(),address=detector+0x1410,size=1,token=token}}}
  end
  function self.observe(ctx,e)
   if not valid_context(ctx)then return nil,'Enemy scene or authority changed'end
@@ -271,7 +271,7 @@ function M.new(sr,memory)
    if owner~=e then owner=e;ok,detector,d_token,owner_ref=pcall(detector_for,e)end
   end
   if ok and detector then
-   field('detector',detector+0x13f0,1,d_token);field('hostiles',detector+0x310,4,d_token)
+   field('detector',detector+0x1410,1,d_token);field('hostiles',detector+0x310,4,d_token)
    for _,key in ipairs({'detector','hostiles'})do if fields[key]then
     fields[key].owner=owner;fields[key].owner_identity=identity(ctx,owner,owner_ref)
    end end

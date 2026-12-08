@@ -1,5 +1,7 @@
 local root=rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/'
 local M=dofile(root..'steam_hover_backend.lua') ;local L=M.layout
+-- Game build 26926980: hover is not mapped yet (M.unmapped). Lifted for the logic checks below; checked at the end.
+local unmapped=M.unmapped;M.unmapped=nil
 local function le(n,size)local out={};for i=1,size do out[i]=string.char(n%256);n=math.floor(n/256)end;return table.concat(out)end
 local function f32(v)if v~=v then return string.char(0,0,192,127)end;local values={[0]=string.char(0,0,0,0),[2]=string.char(0,0,0,64),[6]=string.char(0,0,192,64)};return assert(values[v],'No native-byte oracle for this fixture value')end
 local function unhex(s)return(s:gsub('%x%x',function(x)return string.char(tonumber(x,16))end))end
@@ -18,7 +20,7 @@ local function fixture()
  local function image(base,stamp,size)put(base,'MZ');u32(base+60,0x80);put(base+0x80,'PE\0\0\100\134');u32(base+0x88,stamp);put(base+0x98,'\011\002');u32(base+0xd0,size or 0x4000000)end
  image(memory.game,L.game_stamp,L.game_size);image(memory.exe,L.exe_stamp)
  for _,fp in ipairs(M.fingerprints)do put(memory.game+fp[1],unhex(fp[2]))end
- put(memory.exe+0xa06d0,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\018\112\161\001')
+ put(memory.exe+0xa0650,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001')
  local maps={}
  local function newmap(header,cap)
   local data=alloc(4096,4);put(header,le(data,8)..le(cap,4)..le(4294967295,4)..le(1,4)..le(0,4))
@@ -41,7 +43,7 @@ local function fixture()
  local function entity(e,index,unit_index,typebytes,game_ref)
   local ref=4194304+unit_index;local object=alloc();local vt=alloc();local raw=typebytes..le(e,4)..le(ref,4)..le(game_ref or 77,4)..le(1,4)
   put(f.world+L.WORLD_RECORDS+index*24,raw);insert(f.world+L.WORLD_ENTITIES,e,index);insert(f.world+L.WORLD_UNITS,ref,index)
-  ptr(f.unit_list+unit_index*8,object);put(f.generations+unit_index,'\1');ptr(object,vt);ptr(vt+0xf8,memory.exe+0x28d3e0);ptr(vt+0xc8,memory.exe+0x293600);ptr(object+0x18,f.scene)
+  ptr(f.unit_list+unit_index*8,object);put(f.generations+unit_index,'\1');ptr(object,vt);ptr(vt+0xf8,memory.exe+0x28d560);ptr(vt+0xc8,memory.exe+0x2937a0);ptr(object+0x18,f.scene)
   return ref,raw,object
  end
  local hero_type=le(0x294dfa97,4)..le(0x4d1c334d,4);local pack_type='\207\102\219\028\079\015\200\094'
@@ -104,7 +106,7 @@ do
 end
 -- Constructor refuses the build/code contract before any data writes.
 for _,change in ipairs({'stamp','size','gate','registry'})do
- local f=fixture();if change=='stamp'then f.u32(f.memory.game+0x88,0)elseif change=='size'then f.u32(f.memory.game+0xd0,0)elseif change=='gate'then f.put(f.memory.game+0x9c6ac7,'\0')else f.put(f.memory.exe+0xa06d0,'\0')end
+ local f=fixture();if change=='stamp'then f.u32(f.memory.game+0x88,0)elseif change=='size'then f.u32(f.memory.game+0xd0,0)elseif change=='gate'then f.put(f.memory.game+0x9c6ac7,'\0')else f.put(f.memory.exe+0xa0650,'\0')end
  assert(not pcall(M.new,f.sr,f.memory)and#f.writes==0)
 end
 do
@@ -116,7 +118,7 @@ print('Hover data backend: exact build/gates, four-byte ownership, local/old pac
 do
  local f,b=fixture();local pool=0x71000000
  f.remove(f.manager+0x60,200);f.u32(f.manager+0x98,0)
- f.put(f.world+0xf14780,le(pool,8))
+ f.put(f.world+0xf79668,le(pool,8))
  local template='immutable-header'..string.rep('\0',0x99-16)..'\1\1\0'..f32(6)..string.rep('\0',280-0xa0)
  assert(#template==280)
  f.put(pool,f.pack_raw:sub(1,8)..le(0,4)..string.rep('\0',84));f.put(pool+96,template)
@@ -140,3 +142,8 @@ do
  local owned=assert(b.snapshot(original));assert(owned.value==0 and b.restore(owned,6),'Joining peer prevented restoring our old owned pack')
 end
 print('Hover cleanup authority: joining peers block acquisition but retain exact old-pack restoration passed')
+if unmapped then
+ M.unmapped=unmapped;local ok,why=pcall(fixture);M.unmapped=nil
+ assert(not ok and tostring(why):find(unmapped,1,true),'Unmapped hover build accepted')
+ print('Hover backend: refuses while the build is not mapped')
+end

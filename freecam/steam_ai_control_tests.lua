@@ -158,9 +158,9 @@ local memory={game=game,exe=exe,now=function()return now end,scene=function()ret
  read=function(at,size)if fault_address and at<=fault_address and at+size>fault_address then error('Injected unreadable memory')end;local out={};for i=1,size do out[i]=string.char(bytes[at+i-1]or 0)end;return table.concat(out)end,
  write=function(at,data)memwrites=memwrites+1;put(at,data)end}
 for _,item in ipairs({{game,B.game_stamp},{exe,B.exe_stamp}})do num(item[1]+60,0x100);put(item[1]+0x100,'PE\0\0');num(item[1]+0x108,item[2])end
-put(exe+0xa06d0,'\072\137\092\036\008\072\137\116\036\016\087\072\236\032\072\139\053\018\112\161\001')
+put(exe+0xa0650,'\072\137\092\036\008\072\137\116\036\016\087\072\236\032\072\139\053\018\112\161\001')
 assert(not pcall(B.new,{},memory),'Invalid registry fingerprint accepted')
-put(exe+0xa06d0,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\018\112\161\001')
+put(exe+0xa0650,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001')
 local scene={};local peers={};local joining={}
 local sr={Application={main_world=function()return scene end},Network={game_session=function()return{}end,connections=function()return peers end},GameSession={other_peers=function()return peers end,synchronizing_peers=function()return joining end}}
 local world,state,mode,net,director=0x40000000,0x41000000,0x42000000,0x43000000,0x44000000
@@ -176,37 +176,37 @@ local function map(header,key,index)local data=allocate();num(header,data,8);num
 local function part(manager,map_offset,list_offset,rows_offset,stride)
  map(manager+map_offset,entity,0);local list,descriptor,rows=allocate(),allocate(),allocate();num(manager+list_offset,list,8);num(list,descriptor,8);num(descriptor+8,entity);num(descriptor+0x14,1,1);num(manager+rows_offset,rows,8);return rows,descriptor
 end
-local airow,aidesc=part(ai,0x2430,0x2448,0x2460,0x14);local brow=part(behavior,0x40,0x58,0x60,0x1f8);local drow=part(detector,0x30,0x48,0x50,0x13f8);local arow=part(alert,0x20,0x38,0x50,4)
-num(airow,0);num(airow+4,0x200);num(brow+0x68,entity);num(brow+0x18,77);num(drow+0x13f0,1,1);num(drow+0x310,3);num(arow,4)
+local airow,aidesc=part(ai,0x2480,0x2498,0x24b0,0x14);local brow=part(behavior,0x40,0x58,0x60,0x1f8);local drow=part(detector,0x30,0x48,0x50,0x1418);local arow=part(alert,0x20,0x38,0x50,4)
+num(airow,0);num(airow+4,0x200);num(brow+0x68,entity);num(brow+0x18,77);num(drow+0x1410,1,1);num(drow+0x310,3);num(arow,4)
 map(world+L.WORLD_ENTITIES,entity,0);num(world+L.WORLD_RECORDS+8,entity);num(world+L.WORLD_RECORDS+12,ref)
-local registry,pointers,generations,unit,vt=allocate(),allocate(),allocate(),allocate(),allocate();num(exe+L.UNIT_REGISTRY,registry,8);num(registry+0x98,10);num(registry+0x88,pointers,8);num(registry+0xa0,generations,8);num(generations+5,1,1);num(pointers+5*8,unit,8);num(unit+0x18,0x30000000,8);num(unit,vt,8);num(vt+0xf8,exe+0x28d3e0,8);num(vt+0xc8,exe+0x293600,8)
+local registry,pointers,generations,unit,vt=allocate(),allocate(),allocate(),allocate(),allocate();num(exe+L.UNIT_REGISTRY,registry,8);num(registry+0x98,10);num(registry+0x88,pointers,8);num(registry+0xa0,generations,8);num(generations+5,1,1);num(pointers+5*8,unit,8);num(unit+0x18,0x30000000,8);num(unit,vt,8);num(vt+0xf8,exe+0x28d560,8);num(vt+0xc8,exe+0x2937a0,8)
 local native=B.new(sr,memory);local ctx=assert(native.context());assert(ctx.solo and ctx.player_count==1);local record=assert(native.observe(ctx,entity));assert(record.fields.detector.value==1 and record.fields.still.value==0x200)
 do
  local before=memwrites;local mission_record=0x6a000000
- local owner_code='\076\139\037\024\109\176\001\073\139\156\036\008\227\010\000\076\141\171\248\000\000\000'
- put(game+0x11da7e9,owner_code);put(game+0x11da83e,'\065\015\182\069\008');num(state+0xae308,mission_record,8)
+ local owner_code='\076\139\045\031\047\182\001\073\139\157\120\003\011\000\076\141\187\248\000\000\000'
+ put(game+0x136180a,owner_code);put(game+0x136185e,'\065\015\182\071\008');num(state+0xb0378,mission_record,8)
  for id,name in pairs({[2]='terminids',[3]='automatons',[4]='illuminate'})do
   num(mission_record+0x100,id,1);now=now+.6;assert(native.faction()==name,'Mission faction enum mapping changed')
  end
  num(mission_record+0x100,1,1);now=now+.6;assert(native.faction()==nil,'Human/unknown records must not invent an enemy emblem')
  num(mission_record+0x100,2,1);num(state+L.STATE_VALUE,2);now=now+.6;assert(native.faction()==nil,'Ship/loading states must not display a cached mission emblem')
- num(state+L.STATE_VALUE,4);put(game+0x11da83e,'xxxxx');now=now+.6;assert(native.faction()==nil,'Changed code fingerprint must refuse the native field')
- put(game+0x11da83e,'\065\015\182\069\008');fault_address=mission_record+0x100;now=now+.6;assert(native.faction()==nil,'Unreadable mission record must fail safely');fault_address=nil
+ num(state+L.STATE_VALUE,4);put(game+0x136185e,'xxxxx');now=now+.6;assert(native.faction()==nil,'Changed code fingerprint must refuse the native field')
+ put(game+0x136185e,'\065\015\182\071\008');fault_address=mission_record+0x100;now=now+.6;assert(native.faction()==nil,'Unreadable mission record must fail safely');fault_address=nil
  local original_read=memory.read;local changed=false
  memory.read=function(at,size)
   local data=original_read(at,size)
-  if at==mission_record+0x100 and not changed then changed=true;num(state+0xae308,0,8)end
+  if at==mission_record+0x100 and not changed then changed=true;num(state+0xb0378,0,8)end
   return data
  end
  now=now+.6;assert(native.faction()==nil,'Retired mission owner must not supply faction data');memory.read=original_read
- num(state+0xae308,mission_record,8);now=now+.6;assert(native.faction()=='terminids')
+ num(state+0xb0378,mission_record,8);now=now+.6;assert(native.faction()=='terminids')
  assert(memwrites==before,'Faction observation must never write gameplay state')
 end
 assert(record.fields.detector.owner==entity and record.fields.detector.owner_identity==record.identity,'Detector owner lacks generation identity')
 num(net+0xb3a8,0,8);local solo_context=assert(native.context());assert(solo_context.identity==ctx.identity,'Host-id establishment retired a live solo scene');num(net+0xb3a8,123,8)
 assert(native.write(ctx,record,'detector',0,1));assert(memwrites==1);assert(not native.write(ctx,record,'detector',1,1),'Stale expected value accepted')
-record=assert(native.observe(ctx,entity));local moved=allocate();num(moved+0x13f0,0,1);num(moved+0x310,0);num(detector+0x50,moved,8)
-assert(native.write(ctx,record,'detector',1,0));assert(bytes[drow+0x13f0]==0 and bytes[moved+0x13f0]==1,'Relocated component wrote a cached row address')
+record=assert(native.observe(ctx,entity));local moved=allocate();num(moved+0x1410,0,1);num(moved+0x310,0);num(detector+0x50,moved,8)
+assert(native.write(ctx,record,'detector',1,0));assert(bytes[drow+0x1410]==0 and bytes[moved+0x1410]==1,'Relocated component wrote a cached row address')
 record=assert(native.observe(ctx,entity));num(generations+5,2,1);assert(not native.observe(ctx,entity));assert(not native.write(ctx,record,'detector',1,0),'Reused Unit generation accepted');num(generations+5,1,1)
 local detector_record=assert(native.observe_detector(ctx,entity));assert(detector_record.identity==record.identity and detector_record.kind=='detector')
 num(behavior+0x60,0,8);local partial_record=assert(native.observe(ctx,entity));assert(partial_record.fields.still and partial_record.fields.detector and partial_record.fields.alert and not partial_record.fields.target and partial_record.partial_issue,'Missing Behavior discarded independently valid components');assert(native.observe_detector(ctx,entity),'Direct detector restoration depended on a Behavior row')
@@ -229,9 +229,9 @@ num(net+0xb3a8,456,8);local _,_,policy=native.context();assert(policy=='unknown_
 num(mode+8,0);assert(not native.context(),'Ship/loading context accepted')
 assert(memwrites==4,'Rejected identities or authority wrote memory')
 -- Real memory backend and manager restore through their separate cleanup route.
-num(mode+8,1);local live_control=C.new(native);assert(live_control.queue('dummy'));assert(live_control.flush(false));assert(bytes[moved+0x13f0]==0)
+num(mode+8,1);local live_control=C.new(native);assert(live_control.queue('dummy'));assert(live_control.flush(false));assert(bytes[moved+0x1410]==0)
 joining={[44]=true};now=now+.1;assert(live_control.flush(false)and live_control.mode=='normal'and live_control.count()==0)
-assert(bytes[moved+0x13f0]==1 and memory.read(airow+4,4)==le(0x200,4),'Native joining cleanup failed to restore detection/movement')
+assert(bytes[moved+0x1410]==1 and memory.read(airow+4,4)==le(0x200,4),'Native joining cleanup failed to restore detection/movement')
 -- A stale borrowed detector may retain a live-looking descriptor. It must never
 -- be touched; use this living enemy's independently validated own detector.
 joining={};assert(live_control.queue('dummy'));assert(live_control.flush(false))
@@ -239,22 +239,22 @@ local function number(at,size)local n=0;local raw=memory.read(at,size or 8);for 
 local stale_owner=entity+1;local stale_descriptor=allocate();local detector_map=number(detector+0x30);local detector_list=number(detector+0x48)
 num(detector_map+(stale_owner%8)*8,stale_owner);num(detector_map+(stale_owner%8)*8+4,1)
 num(detector_list+8,stale_descriptor,8);num(stale_descriptor+8,stale_owner);num(stale_descriptor+0x14,1,1)
-local stale_detector=moved+0x13f8;num(stale_detector+0x13f0,7,1);num(stale_detector+0x310,11)
+local stale_detector=moved+0x1418;num(stale_detector+0x1410,7,1);num(stale_detector+0x310,11)
 num(brow+0x68,entity+1);num(airow+4,0x680)
 local fallback=assert(native.observe(assert(native.context()),entity))
-assert(fallback.detector_fallback and fallback.fields.detector.owner==entity and fallback.fields.detector.address==moved+0x13f0 and fallback.fields.hostiles.address==moved+0x310,'Stale borrowed owner did not resolve the independently validated own detector')
+assert(fallback.detector_fallback and fallback.fields.detector.owner==entity and fallback.fields.detector.address==moved+0x1410 and fallback.fields.hostiles.address==moved+0x310,'Stale borrowed owner did not resolve the independently validated own detector')
 assert(fallback.fields.still and fallback.fields.target and fallback.fields.alert and not fallback.partial_issue,'Detector fallback discarded valid independent components')
 num(airow+4,0x600);now=now+.1;local before_renew=memwrites
 assert(live_control.flush(false)and live_control.mode=='dummy')
 assert(memory.read(airow+4,4)==le(0x680,4)and memwrites==before_renew+1,'Missing borrowed detector blocked renewal of our movement lease')
-assert(bytes[stale_detector+0x13f0]==7 and memory.read(stale_detector+0x310,4)==le(11,4),'Suppression wrote a stale borrowed detector row')
+assert(bytes[stale_detector+0x1410]==7 and memory.read(stale_detector+0x310,4)==le(11,4),'Suppression wrote a stale borrowed detector row')
 local movement=assert(native.observe_restore(assert(native.context()),entity));assert(movement.kind=='movement')
 num(generations+5,2,1);local prior_writes=memwrites
 assert(not native.restore(assert(native.restore_context()),movement,'still',0x600,0x680),'Movement cleanup accepted a reused Unit generation')
 assert(memwrites==prior_writes);num(generations+5,1,1)
 assert(live_control.queue('normal'));assert(live_control.flush(false)and live_control.count()==0,'Borrowed detector retirement blocked movement cleanup')
-assert(memory.read(airow+4,4)==le(0x600,4)and bytes[moved+0x13f0]==1,'Movement cleanup lost unrelated flags or detector baseline')
-assert(bytes[stale_detector+0x13f0]==7 and memory.read(stale_detector+0x310,4)==le(11,4),'Reset wrote a stale borrowed detector row')
+assert(memory.read(airow+4,4)==le(0x600,4)and bytes[moved+0x1410]==1,'Movement cleanup lost unrelated flags or detector baseline')
+assert(bytes[stale_detector+0x1410]==7 and memory.read(stale_detector+0x310,4)==le(11,4),'Reset wrote a stale borrowed detector row')
 -- Native context classifies scene-read loss separately from network evidence.
 num(brow+0x68,entity);assert(live_control.queue('dummy'));assert(live_control.flush(false));prior_writes=memwrites
 fault_address=game+L.WORLD;now=now+.1
@@ -263,7 +263,7 @@ fault_address=nil;now=now+.1;assert(live_control.flush(false)and live_control.mo
 fault_address=game+L.NET;now=now+.1;prior_writes=memwrites
 assert(not live_control.flush(false)and live_control.mode=='normal'and live_control.count()>0 and memwrites==prior_writes,'Unknown native authority failed to cancel safely')
 fault_address=nil;now=now+.1;assert(live_control.flush(false)and live_control.count()==0)
-assert(memory.read(airow+4,4)==le(0x600,4)and bytes[moved+0x13f0]==1,'Native authority cleanup did not retry')
+assert(memory.read(airow+4,4)==le(0x600,4)and bytes[moved+0x1410]==1,'Native authority cleanup did not retry')
 -- No usable detector still permits this enemy's own movement, target and alert.
 num(brow+0x68,stale_owner);num(detector_list,0,8);num(brow+0x18,77);num(arow,4)
 partial_record=assert(native.observe(assert(native.context()),entity))
@@ -271,7 +271,7 @@ assert(not partial_record.fields.detector and not partial_record.fields.hostiles
 assert(live_control.queue('dummy'));assert(live_control.flush(false))
 assert(memory.read(airow+4,4)==le(0x680,4)and memory.read(brow+0x18,4)==le(4294967295,4)and memory.read(arow,4)==le(0,4),'Detector absence prevented independent suppression')
 assert(live_control.queue('normal'));assert(live_control.flush(false)and live_control.count()==0)
-assert(memory.read(airow+4,4)==le(0x600,4)and bytes[stale_detector+0x13f0]==7,'Partial Reset did not restore movement or touched a stale detector')
+assert(memory.read(airow+4,4)==le(0x600,4)and bytes[stale_detector+0x1410]==7,'Partial Reset did not restore movement or touched a stale detector')
 -- An unreadable optional component is isolated. Own Unit/AI identity remains
 -- mandatory, and a component changing between observation/write is rejected.
 fault_address=behavior+0x40

@@ -16,9 +16,9 @@ import zipfile
 
 from verify_installed_modules import audit, IMPORT
 from test_steam_port import run
-# Game build 26568081. One bridge serves memory, lens, HUD, keyboard, hover and pointer clip; the
+# Game build 26926980. One bridge serves memory, lens, HUD, keyboard, hover and pointer clip; the
 # scene bridge binds depth. The Boot Mod Loader list (build_steam_candidate) loads none in game.
-NATIVE_LIBRARIES=('port51/hd2_nativeinfo_85c81f8434fb71a6.dll','port51/hd2_nativeinfo_d1b77f77f5bafd40.dll')
+NATIVE_LIBRARIES=('port51/hd2_nativeinfo_d87eb32c96090abf.dll','port51/hd2_nativeinfo_4743a8643a939934.dll')
 from package_head import build_id
 
 ROOT=Path(__file__).resolve().parents[1]

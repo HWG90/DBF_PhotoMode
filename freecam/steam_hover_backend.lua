@@ -3,10 +3,15 @@
 -- Local avatar/inventory layout follows the existing subject identity adapter
 -- and Link's MIT address reference (vendor/LICENSE-Link.txt).
 local M={}
-M.layout={game_stamp=0x6af322c1,game_size=0x3382000,exe_stamp=0x6af2d5e6,
- WORLD=0x2ce41b8,PLAYER=0x2ce1618,INVENTORY=0x2ce18e8,AVATAR=0x2ce1ee0,JUMP=0x2ce1d78,
- WORLD_UNITS=0xf24990,WORLD_ENTITIES=0xf1c978,WORLD_RECORDS=0xf349e0,REGISTRY=0x1ab76f8}
-M.fingerprints={{0x9c6450,'48895c241855565741544155415641'},{0x9c6972,'f3410f1084249c000000'},{0x9c6ac7,'0f2e3d42cf78027a1575130f2ef27a0e750c440f2ee37a060f84740400'},{0x9c6dba,'f3450f5eee'},{0x9c6de7,'f3410f5efef3410f5ef6'},{0x58e860,'83f90c771d4c8d059417a7ff8bc1418b948088e858004903d0ffe248c1e9208bc1c3b8ffffffff'},{0x58e890,'7be85800'}}
+M.layout={game_stamp=0x6b071448,game_size=0x356e000,exe_stamp=0x6b06e80f,
+ WORLD=0x2ec7478,PLAYER=0x2ec4898,INVENTORY=0x2ec4b68,AVATAR=0x2ec5180,JUMP=0x2ec5010,
+ WORLD_UNITS=0xf89888,WORLD_ENTITIES=0xf81870,WORLD_RECORDS=0xf998d8,REGISTRY=0x1ac08b8}
+M.fingerprints={{0x9c6450,'48895c241855565741544155415641'},{0x9c6972,'f3410f1084249c000000'},{0x9c6ac7,'0f2e3d42cf78027a1575130f2ef27a0e750c440f2ee37a060f84740400'},{0x9c6dba,'f3450f5eee'},{0x9c6de7,'f3410f5efef3410f5ef6'},{0x5b9040,'83f90c771d4c8d05b46fa4ff8bc1418b948068905b004903d0ffe248c1e9208bc1c3b8ffffffff'},{0x5b9070,'5b905b00'}}
+-- Game build 26926980: the hover routine (game.dll, 26568081 addresses 0x9c6450..0x9c6de7) had not run in the captures
+-- this port was made from, so its rows above are still the 26568081 ones (the mode switch rows are mapped).
+-- memory.code accepts a page that is still packed on the strength of the build check, so an unmapped row has to
+-- refuse by itself. Map the rows (builds/26926980/maps/wj-proton), then remove this.
+M.unmapped='Hover control is not mapped for game build 26926980'
 
 local function finite(v)return type(v)=='number'and v==v and math.abs(v)<math.huge end
 local function word(s,o)local a,b,c,d=s:byte(o+1,o+4);assert(d,'Hover data truncated');return a+b*256+c*65536+d*16777216 end
@@ -40,7 +45,7 @@ local function unhex(s)return(s:gsub('%x%x',function(x)return string.char(tonumb
 local function native_memory()
  local memory=mod.require('src/host_native.lua').memory()
  memory.scene=memory.world_address
- local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_85c81f8434fb71a6.dll'),'luaopen_hd2_nativeinfo')
+ local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d87eb32c96090abf.dll'),'luaopen_hd2_nativeinfo')
  assert(open,why);local bridge=open()
  for _,name in ipairs({'hover_ensure','hover_height','gamepads_absent'})do assert(type(bridge[name])=='function','Hover native bridge incomplete')end
  function memory.ensure_private(frame)return bridge.hover_ensure(frame.entity,frame.unit_ref)end
@@ -65,8 +70,9 @@ function M.new(sr,memory,completed_update)
  image(memory.game,L.game_stamp,L.game_size);image(memory.exe,L.exe_stamp)
  -- Code witnesses tolerate packed pages of this hash-verified build (host_native).
  local function code(at,bytes)if memory.code then return memory.code(at,bytes)end;return read(at,#bytes)==bytes end
+ assert(not M.unmapped,M.unmapped)
  for _,fp in ipairs(M.fingerprints)do assert(code(memory.game+fp[1],unhex(fp[2])),'Hover control fingerprint changed')end
- assert(code(memory.exe+0xa06d0,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\018\112\161\001'),'Hover Unit registry changed')
+ assert(code(memory.exe+0xa0650,'\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001'),'Hover Unit registry changed')
  local function map(header,key,limit)
   local s=read(header,24);local data,cap,empty,seed=address(s,0),word(s,8),word(s,12),word(s,16)
   assert(data>=65536 and data<2^47 and data%4==0 and cap>0 and cap<=4194304 and power_two(cap),
@@ -91,7 +97,7 @@ function M.new(sr,memory,completed_update)
   if index>=count then return nil,true end
   if read(assert(ptr(registry+0xa0,1))+index,1):byte()~=generation then return nil,true end
   local object=ptr(assert(ptr(registry+0x88))+index*8);if not object then return nil,true end
-  local vt=assert(ptr(object));assert(ptr(vt+0xf8)==memory.exe+0x28d3e0 and ptr(vt+0xc8)==memory.exe+0x293600,'Hover Unit type changed')
+  local vt=assert(ptr(object));assert(ptr(vt+0xf8)==memory.exe+0x28d560 and ptr(vt+0xc8)==memory.exe+0x2937a0,'Hover Unit type changed')
   return object
  end
  local function local_owner(cleanup)
@@ -158,7 +164,7 @@ function M.new(sr,memory,completed_update)
    definition=assert(ptr(manager+0xa0,4))+di*0x118
   else
    -- Diagnostic only: observe the default resource without ever writing it.
-   local pool=assert(ptr(owner.world+0xf14780,4));local headers=read(pool,96)
+   local pool=assert(ptr(owner.world+0xf79668,4));local headers=read(pool,96)
    for i=0,5 do if headers:sub(i*16+1,i*16+8)==record.type then
     assert(not definition,'Ambiguous hover template');local index=word(headers,i*16+8);assert(index<3)
     definition=pool+96+index*280

@@ -7,10 +7,10 @@ function M.new(sr,memory,bridge)
  local function ptr(at)local p=pointer(memory.read(at,8),0);assert(p>=65536 and p<2^47,'Renderer pointer invalid');return p end
  local function word(at)return u32(memory.read(at,4),0)end
  local function check()
-  local pe=word(memory.exe+60);assert(word(memory.exe+pe+8)==0x6af2d5e6,'Renderer build differs')
-  assert(memory.function_address(sr.Renderer.resource)==memory.exe+0x3f9470,'Renderer getter differs')
-  assert(memory.read(memory.exe+0x103d6d,6)=='\139\133\144\004\000\000'and memory.read(memory.exe+0x103d7c,7)=='\072\139\133\128\004\000\000','Renderer cache consumer differs')
-  local renderer=ptr(ptr(memory.exe+0x24099e8)+0x338);return renderer
+  local pe=word(memory.exe+60);assert(word(memory.exe+pe+8)==0x6b06e80f,'Renderer build differs')
+  assert(memory.function_address(sr.Renderer.resource)==memory.exe+0x3fa910,'Renderer getter differs')
+  assert(memory.read(memory.exe+0x103e8d,6)=='\139\133\144\004\000\000'and memory.read(memory.exe+0x103e9c,7)=='\072\139\133\128\004\000\000','Renderer cache consumer differs')
+  local renderer=ptr(ptr(memory.exe+0x2412bb8)+0x338);return renderer
  end
  function self.target(hash)
   local renderer=check();local map=renderer+0x1790;local count=word(map);assert(count>0 and count<=4096,'Renderer registry count invalid')
@@ -48,9 +48,9 @@ function M.new(sr,memory,bridge)
  function self.color()
   local target=self.target(0xa68c78a4);local display=self.target(0x2b269c03)
   assert(target.resource~=display.resource and target.backing~=display.backing and target.id~=display.id,'Scene color aliases display')
-  local getter=sr.Application.render_setting;assert(memory.function_address(getter)==memory.exe+0x3d43d0,'Render setting getter differs')
-  assert(memory.read(memory.exe+0x3d419a,7)=='\072\139\013\031\055\110\001','Render setting schema binding differs')
-  local settings=ptr(memory.exe+0x1ab78c0);local n=word(settings);assert(n>0 and n<=4096,'Render settings count invalid');local rows=ptr(settings+8);local schema={};local records=bulk(rows,n*24)
+  local getter=sr.Application.render_setting;assert(memory.function_address(getter)==memory.exe+0x3d5800,'Render setting getter differs')
+  assert(memory.read(memory.exe+0x3d55ca,7)=='\072\139\013\175\180\110\001','Render setting schema binding differs')
+  local settings=ptr(memory.exe+0x1ac0a80);local n=word(settings);assert(n>0 and n<=4096,'Render settings count invalid');local rows=ptr(settings+8);local schema={};local records=bulk(rows,n*24)
   for i=0,n-1 do local row=records:sub(i*24+1,i*24+24);schema[u32(row,16)]=u32(row,0)end
   assert(schema[0xbf7ef641]==4 and schema[0x3f5fea89]==1,'Render settings schema differs')
   target.hdr_enabled=getter('hdr_enabled');target.ui_brightness=getter('ui_brightness');return true,target

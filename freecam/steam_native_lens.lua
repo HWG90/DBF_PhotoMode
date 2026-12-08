@@ -20,8 +20,8 @@ function M.new(sr,host,model,lens,bridge_name)
   local v=u32(a);local sign=v>=2147483648 and -1 or 1;local e=math.floor(v/8388608)%256;local m=v%8388608
   assert(e~=255,'Nonfinite lens field');return sign*(e==0 and m*2^-149 or(1+m/8388608)*2^(e-127))
  end
- assert(code(exe+0x3d4149,'\072\139\005\152\088\003\002'),'Lens renderer global differs')
- assert(code(exe+0x104a43,'\068\057\131\000\022\000\000'),'Lens world binding differs')
+ assert(code(exe+0x3d5579,'\072\139\005\056\214\003\002'),'Lens renderer global differs')
+ assert(code(exe+0x104b63,'\068\057\131\000\022\000\000'),'Lens world binding differs')
  local self={ready=false,message='Native lens waits for Depth of field'}
  local observer,previous_update,observer_switch
  local current,selected,observed,observed_at,last_revision,next_attach,next_observe,history,next_check,mismatch,mismatch_at,last_seen
@@ -83,7 +83,7 @@ function M.new(sr,host,model,lens,bridge_name)
   if not current or selected then return end
   local now=sr.Application.time_since_launch();if next_observe and now<next_observe then return end;next_observe=now+.05
   local ok,value=pcall(function()
-   local renderer=ptr(ptr(exe+0x24099e8)+0x338);local n=u32(renderer+0x1600);assert(n>0 and n<=64)
+   local renderer=ptr(ptr(exe+0x2412bb8)+0x338);local n=u32(renderer+0x1600);assert(n>0 and n<=64)
    local rows=read(ptr(renderer+0x1608),n*32);local binding
    for i=0,n-1 do if word(rows,i*32+1)+word(rows,i*32+5)*4294967296==current.native then
     assert(not binding,'Ambiguous world binding');binding=word(rows,i*32+9)+word(rows,i*32+13)*4294967296
@@ -136,7 +136,7 @@ function M.new(sr,host,model,lens,bridge_name)
    if not observed or now-observed_at>.5 then self.message='Waiting for current camera lens';return true end
    local ok,p=pcall(function()
     local provider=ptr(current.native+0x230b58);local vt=ptr(provider)
-    assert(ptr(vt+0x28)==exe+0x2ad330 and ptr(vt+0x30)==exe+0x2ad540)
+    assert(ptr(vt+0x28)==exe+0x2ad530 and ptr(vt+0x30)==exe+0x2ad740)
     local count,cap=u32(provider+0xb8),u32(provider+0xbc);assert(count<=cap and cap<=4096)
     local entities,classes,instances=ptr(provider+0xc8),ptr(provider+0xd0),ptr(provider+0xd8);local candidates={}
     for i=0,count-1 do if u32(classes+i*4)==0xf7a3101f then
