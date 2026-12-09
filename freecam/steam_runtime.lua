@@ -2767,8 +2767,13 @@ function M.new(host,sr,deps,service)
   self.hint_seen=true
   local key=function(id)return deps.legend.binding_label(id,handle)end
   local previous=menu.notice
-  notice((previous and previous..' | ' or '')..'First shot: '..key('focus_key')..' moves the camera, '..key('screenshot_key')..' takes a photo, '..key('toggle_key')..' closes.'..
-   ((deps.shared_keys or input.keyboard_fallback) and ' Camera keys also reach the game. Use arrows for a frozen pose.' or ''))
+  local first='First shot: '..key('focus_key')..' moves the camera, '..key('screenshot_key')..' takes a photo, '..key('toggle_key')..' closes.'
+  -- The footer cuts long text at its end, so why keys reach the game comes first.
+  local cause=deps.shared_keys and({game_build='Game updated: install the latest War Journalist. Until then your keys reach the game.',
+   helper='Input helper is off (see the log), so your keys reach the game.'})[deps.shared_keys_cause]
+  if cause then first=cause..' | '..first
+  elseif deps.shared_keys or input.keyboard_fallback then first=first..' Camera keys also reach the game. Use arrows for a frozen pose.'end
+  notice((previous and previous..' | ' or '')..first)
  end
  function self.refuse(why)
   local message=tostring(why or'Photo Mode did not open')

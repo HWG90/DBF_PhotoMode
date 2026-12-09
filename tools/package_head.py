@@ -124,8 +124,9 @@ local function boot_host()
  local function clock()local ok,t=pcall(function()return stingray.Application.time_since_launch()end);return ok and type(t)=='number'and t or os.clock()end
  -- WJL starts beside the game: the game never waits on it, here or on any later frame.
  -- Photo Mode starts once the helper answers, or without it once it is known unavailable.
- local input_service,input_driver,input_pending
+ local input_service,input_driver,input_pending,helper_refusal
  local function without_helper(why)
+  helper_refusal=tostring(why)
   mod.log('Input helper unavailable: '..tostring(why))
   return mod.require('src/engine_input.lua').new(stingray,mod.log)
  end
@@ -165,6 +166,8 @@ local function boot_host()
     mod.host_loader.input_service,mod.host_loader.helper_screenshots=input_service,ok and screenshots or nil
    end
    mod.host_loader.require_keyboard=input_driver~=nil
+   -- Photo Mode says why keys reach the game (a game update refuses the helper's hash check).
+   mod.host_loader.helper_refusal=helper_refusal
    local ok,why=pcall(entry.on_enable)
    if ok then state='running';started_at=clock();mod.log('Photo Mode started on Boot Mod Loader')else state='failed';mod.log('Photo Mode did not start: '..tostring(why))end
   elseif state=='running'then

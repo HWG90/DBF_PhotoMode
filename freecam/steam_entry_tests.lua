@@ -124,6 +124,31 @@ do
  assert(entry.on_disable()and DBF_PHOTO_MODE_OWNER==nil)
  os.getenv=getenv
 end
+-- Why keys reach the game under Boot Mod Loader: the helper's refusal names the cause.
+do
+ local getenv=os.getenv;os.getenv=function()return nil end
+ local function cause(loader)
+  local seen
+  LiveLuaLoader,DBF_PHOTO_MODE_OWNER,stingray=nil,nil,{}
+  loader.engine_input,loader.input_service,loader.capabilities=true,{},{revision='boot-mod-loader-host.1'}
+  mod={log=function()end,host_loader=loader,require=function(path)
+   if path=='src/windows_hover_freeze.lua'then return dofile('freecam/windows_hover_freeze.lua')end
+   if path=='src/steam_runtime.lua'then return{new=function(_,_,deps)seen=deps;return{tick=function()end,dispose=function()return true end}end}end
+   return{}
+  end}
+  local entry=dofile('freecam/steam51.lua');entry.on_enable();assert(entry.on_disable())
+  return seen.shared_keys,seen.shared_keys_cause
+ end
+ local shared,why=cause({require_keyboard=false,helper_refusal='Refused: installed game hashes do not match the build War Journalist names'})
+ assert(shared==true and why=='game_build','A game update since this release turns the helper off')
+ shared,why=cause({require_keyboard=false,helper_refusal='WJL helper not ready 90 s after launch: no log'})
+ assert(shared==true and why=='helper','Any other refusal is the helper')
+ shared,why=cause({require_keyboard=false})
+ assert(shared==true and why==nil,'No refusal (Chef): no cause')
+ shared,why=cause({require_keyboard=true,helper_refusal='Refused: installed game hashes do not match the build War Journalist names'})
+ assert(shared==false and why==nil,'Keys isolated: no cause')
+ os.getenv=getenv
+end
 -- The engine host with the Linux capture worker: its PNG backend, our job tokens, no cursor clip.
 do
  local input_service={};local created,deps_seen,args

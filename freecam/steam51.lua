@@ -36,6 +36,10 @@ entry={live_lua_api=1,name='War Journalist',
   deps.follow_target=mod.require('src/follow_target.lua')
   deps.engine_time_only=engine_host
   deps.shared_keys=engine_host and loader.require_keyboard==false
+  -- Why keys reach the game: Boot Mod Loader hands in the helper's refusal. Its hash check
+  -- refuses any game build but this release's, so a game update turns it off. Chef has none.
+  local refusal=deps.shared_keys and loader.helper_refusal
+  deps.shared_keys_cause=type(refusal)=='string'and(refusal:find('installed game hashes do not match',1,true)and'game_build'or'helper')or nil
   -- Hosts trying the depth shaders keep those rows.
   deps.depth_shaders=loader.depth_shaders==true
   if engine_host then deps.freeze_rate,deps.freeze_rate_sample=mod.require('src/windows_hover_freeze.lua').new(stingray,mod.log,true)end
