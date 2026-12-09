@@ -3,6 +3,12 @@
 -- Only copied scalars survive callbacks. Cleanup restores bone transfer, never
 -- rewinds a pose or advances simulation. No discovery or work outside the trial.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.consume(folder,pid)
  local path=folder..'/wj-freeze-pose-probe.request';local f=io.open(path,'rb');if not f then return false end
  local value=f:read(64);f:close()
@@ -20,6 +26,10 @@ function M.new(sr,log,measure,options)
  -- value, so holding them only split the body's sockets from the gear and Hide carried weapons,
  -- which matches gear to sockets exactly, missed the slung primary. Left to the game, like the cape.
  local carry=options and options.exclude_carry==true and{attach_samplepouch=23,attach_intelpad=24,target_designator=25,sling=28,support_mg=31,support=32}
+ -- Sockets a rig layout adds, found by name at the layout's added index. Game update 8.0.0 adds
+ -- attach_utility_slot as node 23 under spine1, next to attach_samplepouch, attach_intelpad and
+ -- target_designator. Like them no animation resource names it, so the game places it; left to the game.
+ local added_carry={'attach_utility_slot'}
  local pause_animation=options and options.pause_animation==true
  local pin_animation=options and options.pin_animation==true
  local U,W,A,N,I,B=sr.Unit,sr.World,sr.Application,sr.Network,sr.IdString64,sr.Matrix4x4
@@ -33,6 +43,15 @@ function M.new(sr,log,measure,options)
  local update=W.update_unit;assert(type(update)=='function','Pose trial scene refresh unavailable')
  local self={};local work;local attempts=0;local pending
  local function emit(s)pcall(log,(continuous and'Freeze skeleton hold: 'or'Freeze pose probe: ')..s)end
+ -- Ascending node indices as runs: {1,2,3,5} -> '1-3,5'.
+ local function ranges(list)
+  local parts,i={},1
+  while list[i]do
+   local j=i;while list[j+1]==list[j]+1 do j=j+1 end
+   parts[#parts+1]=j>i and(list[i]..'-'..list[j])or tostring(list[i]);i=j+1
+  end
+  return #parts>0 and table.concat(parts,',')or'none'
+ end
  local function clock()local n=measure();assert(finite(n)and n>=0,'Pose trial clock unavailable');return n end
  local function valid(w)
   assert(sr.Unit==U and sr.World==W and W.update_unit==update,'Pose trial binding changed')
@@ -40,7 +59,8 @@ function M.new(sr,log,measure,options)
   if N.game_session()~=w.session or A.main_world()~=w.world then return false end
   local alive=U.alive(w.unit);if alive==false then return false end
   assert(alive==true and U.world(w.unit)==w.world,'Pose trial unit world unavailable')
-  assert(U.num_scene_graph_items(w.unit)==107,'Pose trial rig changed')
+  local count=U.num_scene_graph_items(w.unit)
+  assert(w.layout and count==w.layout.count or not w.layout and Rig.supported(count),'Pose trial rig changed')
   assert(I.equal(U.resource_name(w.unit),I.from_hex('4d1c334d294dfa97'))==true,'Pose trial resource changed')
   return true
  end
@@ -128,17 +148,29 @@ function M.new(sr,log,measure,options)
    assert(type(w.session)=='userdata'and valid(w),'Pose trial subject retired')
    w.mode=U.animation_bone_mode(w.unit)
    assert(w.mode=='position_and_rotation','Release the held pose before testing the skeleton')
+   -- Cape and carry indices are logical (107-node rig); the unit's own are layout.map[...].
+   -- A node the layout adds (8.0.0: attach_utility_slot, node 23) is a carry socket: given back with them.
+   w.layout=assert(Rig.layout(U.num_scene_graph_items(w.unit)),'Pose trial rig changed')
+   local map=w.layout.map;local released={}
    if exclude_cape then for i=1,8 do
     local name='cape'..i
-    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==34+i,'Cape exclusion rig changed')
+    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==map[34+i],'Cape exclusion rig changed');released[map[34+i]]=name
    end end
-   local released={}
-   if carry then for name,index in pairs(carry)do
-    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==index,'Carry socket rig changed');released[index]=true
-   end end
-   for index=1,107 do if not(exclude_cape and index>=35 and index<=42 or released[index])then
+   if carry then
+    for name,index in pairs(carry)do
+     assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==map[index],'Carry socket rig changed');released[map[index]]=name
+    end
+    for index in pairs(w.layout.added)do
+     local found
+     for _,name in ipairs(added_carry)do if U.has_node(w.unit,name)==true and U.node(w.unit,name)==index then found=name end end
+     assert(found,'Added carry socket rig changed');released[index]=found
+    end
+   end
+   local given={}
+   for index=1,w.layout.count do if released[index]then given[#given+1]=index..':'..released[index]else
     w.indices[#w.indices+1]=index;w.poses[index]=matrix(w,index)
    end end
+   w.held_text=ranges(w.indices);w.given_text=#given>0 and table.concat(given,',')or'none'
    assert(valid(w)and U.animation_bone_mode(w.unit)==w.mode,'Pose trial capture changed')
    if pin_animation then w.pin_state=animation_snapshot(w)end
    if cape then
@@ -151,7 +183,7 @@ function M.new(sr,log,measure,options)
   end)
   if not ok then return false,tostring(value)end
   attempts=attempts+1;work=value
-  emit(string.format('captured selected skeleton; nodes=%d; cape_bones=%s; carry_sockets=%s; %s; capture_ms=%.3f; separate cape/accessory root writes=0; awaiting owned render',#work.indices,exclude_cape and'excluded'or'included',carry and'excluded'or'included',(continuous and'before zero; until Resume'or'six seconds')..'; claim_transfer='..tostring(claim_transfer==true),work.max_ms))
+  emit(string.format('captured selected skeleton; nodes=%d; cape_bones=%s; carry_sockets=%s; %s; capture_ms=%.3f; separate cape/accessory root writes=0; awaiting owned render',#work.indices,exclude_cape and'excluded'or'included',carry and'excluded'or'included',(continuous and'before zero; until Resume'or'six seconds')..'; claim_transfer='..tostring(claim_transfer==true),work.max_ms)..'; held='..work.held_text..'; given_back='..work.given_text)
   return true
  end
  if continuous then function self.prepare(subject,now)
@@ -161,11 +193,23 @@ function M.new(sr,log,measure,options)
   if not subject or type(subject.tracking_frame)~='function'then emit('no selected character; no skeleton acquired');return true end
   local called,frame=pcall(subject.tracking_frame)
   if not called or not frame then emit('selected character unavailable; no skeleton acquired');return true end
-  -- A modded skeleton (Diver Dock holsters: 108 nodes, Discord 2026-11-09) can be the
-  -- selected subject now; this hold's layout is the stock 107 nodes, so Freeze goes ahead
+  -- A modded skeleton (Diver Dock holsters, Discord 2026-11-09) can be the selected subject;
+  -- this hold knows only the game's own layouts (107 nodes, or 108 since game update 8.0.0,
+  -- whose added node 23 is attach_utility_slot), so for any other skeleton Freeze goes ahead
   -- without it, as it did before such a Helldiver could be selected.
-  local counted,count=pcall(U.num_scene_graph_items,frame.root_handle)
-  if counted and count~=107 then emit('selected character has '..tostring(count)..' nodes, not the stock 107; no skeleton acquired');return true end
+  local counted,game,count=pcall(function()
+   local count=U.num_scene_graph_items(frame.root_handle);local layout=Rig.layout(count)
+   if not layout then return false,count end
+   for index in pairs(layout.added)do
+    local found=false
+    for _,name in ipairs(added_carry)do if U.has_node(frame.root_handle,name)==true and U.node(frame.root_handle,name)==index then found=true end end
+    if not found then return false,count end
+   end
+   return true,count
+  end)
+  if counted and not game then
+   emit('selected character has a '..tostring(count)..'-node skeleton the game does not ship; no skeleton acquired');return true
+  end
   return self.start(subject,now)
  end end
  function self.tick(enabled,now)

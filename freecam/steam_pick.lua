@@ -3,6 +3,12 @@
 -- caller's frame ends. Each transform read follows Unit.alive and a nonzero
 -- scene-graph count, since the transform getters do not check either.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 local helldiver='4d1c334d294dfa97'
 -- Feet, waist, head and large-rig body height above the root.
 local heights={0,.9,1.6,3}
@@ -10,7 +16,7 @@ local heights={0,.9,1.6,3}
 -- at 200 m) and within BODY metres of the click ray, or within the screen
 -- radius while still no more than REACH metres off the ray.
 M.max_distance,M.body,M.reach=200,.6,1.5
--- Named body joints from the same stock 107-node rig used by the pose bank.
+-- Named body joints from the same stock rig used by the pose bank (107 nodes, 108 since game update 8.0.0).
 -- Read on explicit picks only; never retain engine vectors or unit handles.
 local body_nodes={'hips','chest','head','l_shoulder','l_elbow','l_hand','r_shoulder','r_elbow','r_hand',
  'l_thigh','l_knee','l_foot','r_thigh','r_knee','r_foot'}
@@ -87,7 +93,7 @@ function M.new(sr)
     if U.alive(unit)~=true then return end
     local items=U.num_scene_graph_items(unit)
     if type(items)~='number'or items<2 then return end
-    local hd=surface and items==107 and is_helldiver(unit,id)
+    local hd=surface and Rig.supported(items)and is_helldiver(unit,id)
     local trace
     if audit and hd and #audit.rigs<8 then trace={reason='animation',ratio=-1};audit.rigs[#audit.rigs+1]=trace end
     if U.has_animation_state_machine(unit)~=true then return end
@@ -200,12 +206,13 @@ function M.new(sr)
    scanned=scanned+1;if scanned>16 then break end
    if type(unit)=='userdata'then
     local ok,depth=pcall(function()
-     if U.alive(unit)~=true or U.num_scene_graph_items(unit)~=107 then return end
+     local items=U.alive(unit)==true and U.num_scene_graph_items(unit)
+     if not Rig.supported(items)then return end
      local points={}
      for i,name in ipairs(body_nodes)do
       if U.has_node(unit,name)~=true then return end
       local index=U.node(unit,name)
-      if not(finite(index)and index==math.floor(index)and index>=1 and index<=107)then return end
+      if not(finite(index)and index==math.floor(index)and index>=1 and index<=items)then return end
       local position=U.world_position(unit,index)
       local point={V.x(position),V.y(position),V.z(position)}
       if not(finite(point[1])and finite(point[2])and finite(point[3]))then return end

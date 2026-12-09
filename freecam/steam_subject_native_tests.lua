@@ -507,3 +507,37 @@ do
  check(#found==0 and found.skipped.nodes[40]==1 and found.camera_only and #found.camera_only==1,'Follow-only stays available')
 end
 print('steam_subject_native modded skeletons: inserted node, appended node, moved sockets and moved body bones passed')
+
+-- Game update 8.0.0 (Steam build 26926980): every Helldiver has 108 nodes. The game's own
+-- skeleton (test_reference/helldiver_scene_graph.lua, read from its unit resource) adds
+-- attach_utility_slot at node 23 and lists the two unnamed children of logical 101 the other
+-- way round. It is proven on the unit and mapped whole (subject_rig.lua), not matched by name.
+do
+ local Rig=dofile('freecam/subject_rig.lua');local layout=Rig.layout(108)
+ local graph=dofile('freecam/test_reference/helldiver_scene_graph.lua').after
+ local f=fixture();f.rig=bank.rig
+ local nodes={};for k=1,107 do nodes[layout.map[k]]=f.nodes[k]end
+ nodes[23]={pose={0,0,0,1,1,1,1,0,0,float(9.9),float(.2),float(.3)}}
+ f.nodes=nodes;f.original=clone(nodes);f.count=108
+ f.names={attach_utility_slot=23};f.parents={}
+ for k=1,107 do local name=bank.rig.nodes[k].name;if name then f.names[name]=layout.map[k]end end
+ for p=2,108 do f.parents[p]=graph.parents[p]end
+ f.lines={};f.policy.log=function(m)f.lines[#f.lines+1]=m end;f.policy.measure=function()return 0 end
+ local snapshot=f:ready()
+ check(snapshot.node_count==107,'The controller sees the 107-node pose rig')
+ for k=1,107 do if snapshot.nodes[k]then check(same(snapshot.nodes[k].pose,f.original[layout.map[k]].pose),'Rig node '..k..' reads node '..layout.map[k])end end
+ local log=table.concat(f.lines,'\n')
+ check(log:find('Subject discovery: scanned=1 listed=1',1,true)and log:find('listed 108 nodes x1',1,true),'The log names the game layout: '..log)
+ check(not log:find('matched by name',1,true),'The game skeleton is not a by-name match: '..log)
+ check(next(f.adapter.fixed_nodes(f.target,f.rig))==nil,'Nothing is left to the game')
+ local elbow=bank.rig.nodes[1]and nil;for k=1,107 do if bank.rig.nodes[k].name=='r_elbow'then elbow=k end end
+ local base=snapshot.nodes[elbow];local desired=f:desired()
+ f:step();check(f.adapter.set_mode(f.target,f.rig,f.mode,'ignore')==true)
+ f:step();local ok,why=f.adapter.set_node(f.target,f.rig,elbow,base,desired,'ignore');check(ok,why)
+ check(same(f.nodes[layout.map[elbow]].pose,desired.pose)and same(f.nodes[23],f.original[23]),'The write reaches node '..layout.map[elbow]..'; the added node is untouched')
+ f:step();check(f.adapter.commit(f.target,f.rig)==true)
+ f:step();check(f.adapter.set_node(f.target,f.rig,elbow,desired,base,'ignore'))
+ f:step();check(f.adapter.set_mode(f.target,f.rig,'ignore','position_and_rotation')and f.adapter.commit(f.target,f.rig))
+ check(same(f.nodes,f.original)and f.adapter.status().pending==0,'Restoration returns the 8.0.0 skeleton exactly')
+end
+print('steam_subject_native 108-node Helldiver (game 8.0.0): proven layout, logical reads and writes, added node untouched passed')

@@ -6,6 +6,12 @@
 -- a separate finite driver owns selection, true-zero, focus, budget and cleanup.
 -- No ticks, polling, Math boxes, Unit IDs, engine hooks or automatic arming.
 local M={}
+-- Rig layouts the game ships (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.choose_tracking(nearby)
  table.sort(nearby,function(a,b)return a.distance<b.distance end)
  if nearby[1]and nearby[1].distance<=6 and(not nearby[2]or nearby[2].distance-nearby[1].distance>=.75)then
@@ -176,7 +182,18 @@ local function factory(sr,policy,preview)
  -- by walking up from it, and parents are checked between mapped nodes. A moved leaf socket
  -- is left to the game; a moved body bone or a missing one means the bank cannot pose it.
  -- The stock skeleton maps onto itself, all 107 nodes checked as before.
+ -- A skeleton the game itself ships (subject_rig.lua: 107 nodes, or the 108 of game update 8.0.0,
+ -- which adds attach_utility_slot at node 23) is proven on the unit's own parents and names and
+ -- mapped whole; any other skeleton is matched by name below.
  local function rig_map(unit,count,topology_copy)
+  local layout=Rig.layout(count)
+  if layout then
+   local proved,ok=pcall(Rig.prove,U,unit,layout,topology_copy)
+   if proved and ok==true then
+    local map={};for i=1,107 do map[i]=layout.map[i]end
+    return{map=map,moved={},identity=count==107,layout=layout}
+   end
+  end
   local map,used,moved,children={},{},{},{}
   for i=1,107 do local node=topology_copy[i]
    children[node.parent]=true
@@ -385,7 +402,7 @@ local function factory(sr,policy,preview)
    check(generation<4294967295,'Subject discovery generation exhausted');local next_generation=generation+1
    -- Match the nearest bodies' bones by name until four are listed. At most four bodies
    -- that cannot be matched are tried, so Refresh stays bounded; they can still be followed.
-   local found,next_records={},{};local failures,by_name,by_name_counts,moved_names=0,0,{},{}
+   local found,next_records={},{};local failures,by_name,by_name_counts,moved_names=0,0,{},{};local listed_layouts={}
    for _,row in ipairs(candidates)do
     if #found>=limit or failures>=limit then break end
     local mapped,why=rig_map(row.unit,row.count,topology_copy)
@@ -397,7 +414,8 @@ local function factory(sr,policy,preview)
       map=mapped.map,moved=mapped.moved,count=row.count}
      lifetime(r);each_mapped(r,topology)
      found[i]=target;next_records[target]=r
-     if not mapped.identity then by_name=by_name+1;by_name_counts[row.count]=true end
+     if mapped.layout then listed_layouts[row.count]=(listed_layouts[row.count]or 0)+1
+     else by_name=by_name+1;by_name_counts[row.count]=true end
      for index in pairs(mapped.moved)do moved_names[topology_copy[index].name]=true end
     else
      failures=failures+1
@@ -429,7 +447,11 @@ local function factory(sr,policy,preview)
     local named,moved={},{}
     for count in pairs(by_name_counts)do named[#named+1]=count end;table.sort(named)
     for name in pairs(moved_names)do moved[#moved+1]=name end;table.sort(moved)
+    -- Game skeletons of the listed Helldivers: 107 nodes before game update 8.0.0, 108 after.
+    local sizes={};for count in pairs(listed_layouts)do sizes[#sizes+1]=count end;table.sort(sizes)
+    for i,count in ipairs(sizes)do sizes[i]=count..' nodes x'..listed_layouts[count]end
     pcall(policy.log,string.format('Subject discovery: scanned=%d listed=%d',scanned,#found)..(began and string.format(' elapsed_ms=%.3f',(policy.measure()-began)*1000)or '')..
+     (#sizes>0 and'; listed '..table.concat(sizes,', ')or'')..
      (by_name>0 and string.format('; matched by name x%d (%s nodes)',by_name,table.concat(named,', '))or'')..
      (#moved>0 and'; left to the game: '..table.concat(moved,', ')or'')..
      (#parts>0 and'; skipped '..table.concat(parts,', ')or''))

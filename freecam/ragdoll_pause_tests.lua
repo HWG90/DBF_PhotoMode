@@ -94,3 +94,12 @@ assert(not f.manager.flush(true,false)and f.manager.pending and f.manager.active
 f.frame_failure=false;assert(f.manager.flush(true,false)and not f.manager.active and f.mode=='position_and_rotation','Reader recovery must complete cleanup before reacquisition')
 assert(f.manager.flush(true,false)and f.manager.active);assert(f.manager.flush(false,false)and not f.manager.active)
 print('Ragdoll pause: copied 107-node observed frame, zero-time gate, fixed-pose yield, mode-only resume, generation/unknown/foreign ownership, partial capture/apply/cleanup failure and retry passed')
+-- Game update 8.0.0: the Helldiver has 108 nodes; the hold copies all of them, and a node count
+-- the rig layouts do not know (or one that changes under a held pose) is refused.
+do
+ local g=fixture();g.count=108;g.values[108]={node=108,value=324}
+ assert(g.manager.flush(true,false)and g.manager.active and g.reads==108 and poses(g)==108,'A 108-node ragdoll is held whole')
+ g.count=107;assert(not g.manager.flush(true,false),'A node count change under a held pose is refused')
+ local h=fixture();h.count=109;assert(not h.manager.flush(true,false)and poses(h)==0 and h.reads==0,'An unknown rig is not captured')
+ print('Ragdoll pause: 108-node Helldiver (game 8.0.0) held whole; changed and unknown node counts refused')
+end

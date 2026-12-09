@@ -1,6 +1,12 @@
 -- Opt-in development experiment, never a movement controller. One write per
 -- A/D/S press (three trials total), bounded observation, no native reapplication.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 local function finite(n)return type(n)=='number'and n==n and math.abs(n)<1e8 end
 function M.consume(folder,pid)
  local path=folder..'/wj-movement-probe.request'
@@ -72,7 +78,7 @@ function M.new(sr,log,measure)
     row.unit,row.world,row.identity=frame.root_handle,frame.world,frame.identity
     assert(U.alive(row.unit)==true and U.world(row.unit)==row.world and sr.Application.main_world()==row.world,'Movement subject retired')
     row.resource=tostring(U.resource_name(row.unit));assert(row.resource:lower():find('4d1c334d294dfa97',1,true),'Movement subject is not the qualified Helldiver resource')
-    row.nodes=U.num_scene_graph_items(row.unit);assert(row.nodes==107,'Movement subject graph differs')
+    row.nodes=U.num_scene_graph_items(row.unit);assert(Rig.supported(row.nodes),'Movement subject graph differs')
     assert(U.has_animation_state_machine(row.unit)==true and U.animation_has_variable(row.unit,'move_angle')==true,'Movement variable unavailable')
     row.index=U.animation_find_variable(row.unit,'move_angle');assert(finite(row.index)and row.index%1==0 and row.index>=0 and row.index<4096,'Movement variable index invalid')
    end

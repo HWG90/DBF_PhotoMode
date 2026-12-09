@@ -1,6 +1,12 @@
 -- Hold only the observed local ragdoll render pose while gameplay time is zero.
 -- Releasing returns bone transfer ownership; it never rewinds world transforms.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.native(sr,subject)
  local U,W=sr.Unit,sr.World
  assert(subject and type(subject.ragdoll_frame)=='function'and type(subject.pose_valid)=='function','Ragdoll ownership reader unavailable')
@@ -18,7 +24,9 @@ function M.native(sr,subject)
  function adapter.valid(frame,owned)return subject.pose_valid(frame,owned)end
  local function checked(frame,owned)
   local valid,why=adapter.valid(frame,owned);assert(valid==true,why or'Ragdoll subject retired')
-  assert(U.num_scene_graph_items(frame.root_handle)==107,'Ragdoll skeleton changed')
+  local count=U.num_scene_graph_items(frame.root_handle)
+  assert(Rig.supported(count)and(frame.node_count==nil or count==frame.node_count),'Ragdoll skeleton changed')
+  frame.node_count=count;return count
  end
  local function mode(frame,owned)
   checked(frame,owned);local value=U.animation_bone_mode(frame.root_handle)
@@ -26,12 +34,12 @@ function M.native(sr,subject)
  end
  function adapter.capture(frame)
   assert(frame.ragdoll_active==true,'Local player is not ragdolled')
-  local lease={frame=frame,mode=mode(frame,true),poses={},mode_owned=false}
+  local lease={frame=frame,mode=mode(frame,true),poses={},mode_owned=false,count=frame.node_count}
   assert(lease.mode~='ignore','Ragdoll bone transfer is owned by another pose')
   -- These bounded native batches run on the owning Lua update without a
   -- yield. Validate both boundaries instead of repeating native ownership
   -- discovery for each bone in the same uninterrupted call.
-  for index=1,107 do
+  for index=1,lease.count do
    local box=sr.Matrix4x4Box(U.local_pose(frame.root_handle,index))
    assert(box and type(box.unbox)=='function','Ragdoll pose capture unavailable')
    lease.poses[index]=box
@@ -49,7 +57,7 @@ function M.native(sr,subject)
    assert(U.set_animation_bone_mode(frame.root_handle,'ignore')~=false,'Ragdoll bone mode write refused')
   end
   assert(mode(frame,true)=='ignore','Ragdoll bone transfer ownership lost')
-  for index=1,107 do
+  for index=1,lease.count do
    assert(U.set_local_pose(frame.root_handle,index,lease.poses[index]:unbox())~=false,'Ragdoll pose write refused')
   end
   assert(mode(frame,true)=='ignore','Ragdoll bone transfer ownership lost')

@@ -1,6 +1,12 @@
 -- Read-only bridge qualification: legacy Unit -> entity -> animation blender.
 -- One bounded inventory per explicit capture; no setters or idle discovery.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 local function finite(v)return type(v)=='number'and v==v and math.abs(v)<math.huge end
 local function instances(api,handle,entity)
  local rows={api.instances(handle,entity)}
@@ -28,7 +34,7 @@ function M.new(sr,world,rows,log,measure)
  local ok,why=pcall(function()
   assert(type(sr.World.entities)=='function'and type(E.unit_component)=='function'and type(E.animation_blender_component)=='function','Component providers unavailable')
   assert(type(UC.instances)=='function'and type(UC.unit)=='function'and type(BC.instances)=='function'and type(BC.delta_transform)=='function','Component getters unavailable')
-  local targets={};for _,row in ipairs(rows)do if row.count==107 and row.resource:find('4d1c334d294dfa97',1,true)then targets[row.unit]=true end end
+  local targets={};for _,row in ipairs(rows)do if Rig.supported(row.count)and row.resource:find('4d1c334d294dfa97',1,true)then targets[row.unit]=true end end
   if not next(targets)then finish('no qualified Helldivers');return end
   local started=measure()
   self.slice_started=started

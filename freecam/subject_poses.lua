@@ -1,6 +1,12 @@
 -- Fixed authored poses. No gameplay events, animation graph swaps or time steps.
 -- Writes/restoration run only from the owning update hook; menu callbacks queue.
 local M={catalog={{id='salute',label='Salute'},{id='wave',label='Wave'},{id='taunt',label='Taunt'}}}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.capes(sr,subject,checked)
  local U,X,V=sr.Unit,sr.Matrix4x4,sr.Vector3
  -- Cloth keeps its simulated shape while world time is stopped. Its separate
@@ -182,7 +188,7 @@ function M.native(sr,subject,data)
  function adapter.frame()
   local frame=subject.pose_frame()
   assert(frame.local_owner and frame.root_handle and frame.identity,'Local subject pose ownership required')
-  assert(U.num_scene_graph_items(frame.root_handle)==107,'Subject skeleton changed')
+  assert(Rig.supported(U.num_scene_graph_items(frame.root_handle)),'Subject skeleton changed')
   return frame
  end
  function adapter.valid(frame,owned)return subject.pose_valid(frame,owned)end
@@ -194,15 +200,14 @@ function M.native(sr,subject,data)
  function adapter.capture(frame)
   checked(frame,true)
   local unit=frame.root_handle
-  for i,spec in ipairs(data.rig.nodes)do
-   assert((U.scene_graph_parent(unit,i)or 0)==spec.parent,'Subject pose hierarchy changed')
-   if spec.name then assert(U.has_node(unit,spec.name)and U.node(unit,spec.name)==i,'Subject pose bone mapping changed')end
-  end
-  local lease={frame=frame,original={},mode=U.animation_bone_mode(unit)}
+  -- Poses use the logical 107-node rig; the unit's own node of each is layout.map[i].
+  local layout=Rig.layout(U.num_scene_graph_items(unit));assert(layout,'Subject skeleton changed')
+  local proven,why=Rig.prove(U,unit,layout,data.rig.nodes);assert(proven,why)
+  local lease={frame=frame,original={},mode=U.animation_bone_mode(unit),map=layout.map,count=layout.count}
   assert(type(lease.mode)=='string','Subject bone transfer mode unavailable')
   -- Preserve world placement/root (1..7), collision nodes and unnamed
   -- gameplay attachments. Body-root 8 is needed for poses such as push-ups.
-  for i=8,92 do lease.original[i]=sr.Matrix4x4Box(U.local_pose(unit,i))end
+  for i=8,92 do lease.original[i]=sr.Matrix4x4Box(U.local_pose(unit,lease.map[i]))end
   lease.capes=capture_capes(frame)
   return lease
  end
@@ -221,10 +226,11 @@ function M.native(sr,subject,data)
  function adapter.prepare(id)poses(id)end
  function adapter.apply(lease,id)
   local values=poses(id);checked(lease.frame,true)
+  assert(U.num_scene_graph_items(lease.frame.root_handle)==lease.count,'Subject skeleton changed')
   U.set_animation_bone_mode(lease.frame.root_handle,'ignore')
   for i=8,92 do
    local value=i==8 and not data.poses[id].full_body and lease.original[i]or values[i]
-   U.set_local_pose(lease.frame.root_handle,i,value:unbox())
+   U.set_local_pose(lease.frame.root_handle,lease.map[i],value:unbox())
   end
   sr.World.update_unit(lease.frame.world,lease.frame.root_handle)
   apply_capes(lease)
@@ -235,7 +241,8 @@ function M.native(sr,subject,data)
   -- With frozen time there may be no subsequent physics step to repair it.
   local body,reason=pcall(function()
    checked(lease.frame,false)
-   for i=8,92 do U.set_local_pose(lease.frame.root_handle,i,lease.original[i]:unbox())end
+   assert(U.num_scene_graph_items(lease.frame.root_handle)==lease.count,'Subject skeleton changed')
+   for i=8,92 do U.set_local_pose(lease.frame.root_handle,lease.map[i],lease.original[i]:unbox())end
    U.set_animation_bone_mode(lease.frame.root_handle,lease.mode)
    sr.World.update_unit(lease.frame.world,lease.frame.root_handle)
   end)

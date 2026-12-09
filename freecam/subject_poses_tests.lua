@@ -352,3 +352,35 @@ do
  alive=false;local before=#writes;assert(not pcall(a.apply,lease,'salute')and not pcall(a.restore,lease)and#writes==before,'Stale native component received writes')
 end
 print('Fixed subject poses: session ID memory, fresh close/reopen, deferred reader recovery, no failed-apply loop, explicit Reset, cleanup/identity guards, zero-time selection/hold and real native adapter guards passed')
+-- Game update 8.0.0: the fixed poses drive a 108-node Helldiver (graph read from the game data)
+-- at its own node indices; the added node 23 and every anchor are left alone.
+do
+ local data=dofile(root..'assets/subject_pose_frames.lua');local graph=dofile(root..'test_reference/helldiver_scene_graph.lua').after
+ local Rig=dofile(root..'subject_rig.lua');local layout=Rig.layout(108)
+ local unit,world={},{};local mode='position_and_rotation';local values={};local writes={};local updates=0
+ for p=1,108 do values[p]={tag=p}end
+ local function clone(t)local c={};for k,v in pairs(t)do c[k]=type(v)=='table'and clone(v)or v end;return c end
+ local sr={Unit={},World={update_unit=function(w,u)assert(w==world and u==unit);updates=updates+1 end},
+  Vector3=function(x,y,z)return{x,y,z}end,Quaternion={axis_angle=function(axis,angle)return{axis=axis,angle=angle}end},
+  Matrix4x4={from_quaternion_position=function(q,p)return{q=q,p=p}end},
+  Matrix4x4Box=function(value)local saved=clone(value);return{unbox=function()return clone(saved)end}end}
+ local U=sr.Unit;local names={}
+ for i,n in ipairs(data.rig.nodes)do if n.name then names[n.name]=layout.map[i]end end
+ U.num_scene_graph_items=function(u)assert(u==unit);return 108 end
+ U.scene_graph_parent=function(u,p)assert(u==unit and p>=1 and p<=108);if p==1 then return end;return graph.parents[p]end
+ U.has_node=function(u,name)return names[name]~=nil end
+ U.node=function(u,name)return names[name]end
+ U.local_pose=function(u,p)assert(u==unit);return values[p]end
+ U.set_local_pose=function(u,p,v)assert(u==unit);writes[#writes+1]=p;values[p]=clone(v)end
+ U.animation_bone_mode=function()return mode end
+ U.set_animation_bone_mode=function(u,m)mode=m end
+ local subject={pose_frame=function()return{local_owner=true,identity='native:1',root_handle=unit,world=world}end,pose_valid=function()return true end}
+ local a=M.native(sr,subject,data);local lease=a.capture(a.frame());a.prepare('wave');a.apply(lease,'wave')
+ assert(mode=='ignore'and#writes==85 and updates==1,'85 body nodes written on the 108-node unit')
+ local written={};for _,p in ipairs(writes)do written[p]=true end
+ for i=8,92 do assert(written[layout.map[i]],'Logical body node '..i..' written at node '..layout.map[i])end
+ assert(not written[23]and written[93]and not written[94],'The added node 23 and the anchors after the body are not written')
+ for _,p in ipairs({1,2,5,7,23,94,95,108})do assert(values[p].tag==p,'Anchor or added node '..p..' changed')end
+ a.restore(lease);for p=1,108 do assert(values[p].tag==p,'Restore returned node '..p)end
+ print('Fixed subject poses: 108-node Helldiver (game 8.0.0) posed at its own node indices; added node and anchors untouched')
+end

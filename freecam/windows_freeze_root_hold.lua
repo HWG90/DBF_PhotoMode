@@ -3,6 +3,12 @@
 -- Physics can replace roots between updates: compare once per render, write
 -- only changed roots. No rediscovery after the bounded activation scan.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.consume(folder,pid)
  local path=folder..'/wj-freeze-root-hold.request';local f=io.open(path,'rb');if not f then return false end
  local text=f:read(64);f:close()
@@ -72,7 +78,7 @@ function M.new(sr,now,measure,log,cape_observer,options)
    for _,unit in pairs(units)do
     if scanned>=128 or captured>=32 or clock()-began>=.002 then truncated=true;break end
     scanned=scanned+1
-    if type(unit)=='userdata'and U.alive(unit)==true and U.world(unit)==world and U.num_scene_graph_items(unit)==107
+    if type(unit)=='userdata'and U.alive(unit)==true and U.world(unit)==world and Rig.supported(U.num_scene_graph_items(unit))
      and U.num_cameras(unit)==0 and I.equal(U.resource_name(unit),I.from_hex('4d1c334d294dfa97'))==true then
      if not bone_only or topology(unit)then
       rows[unit]={pose=matrix(unit,held_node,world_anchor),scalars=not bone_only and root_values(unit)or nil};captured=captured+1
@@ -92,7 +98,7 @@ function M.new(sr,now,measure,log,cape_observer,options)
   local resource=tostring(U.resource_name(unit)):match('0x(%x+)')
   assert(resource and #resource==16,'Unit resource hex unavailable')
   resource=resource:lower()
-  local helldiver=count==107 and resource=='4d1c334d294dfa97'
+  local helldiver=Rig.supported(count)and resource=='4d1c334d294dfa97'
   if bone_only and not helldiver then return end
   if bone_only and not topology(unit)then return end
   if priority then log('Freeze root eligibility: resource='..tostring(resource)..' nodes='..tostring(count)..' cameras='..tostring(cameras)..' lights='..tostring(lights)..' helldiver='..tostring(helldiver))end

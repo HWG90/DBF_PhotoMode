@@ -14,8 +14,8 @@ local function fixture(options)
  local U={alive=function(u)read(u);return f.alive end,world=function(u)read(u);return f.world end,
   num_scene_graph_items=function(u)read(u);return f.count end,
   resource_name=function(u)read(u);return temp(f.resource or'4d1c334d294dfa97')end,
-  has_node=function(u,n)read(u);if carry[n]then return true end;local i=tonumber(n:match('^cape(%d)$'));return i~=nil and i>=1 and i<=8 end,
-  node=function(u,n)read(u);if carry[n]then return carry[n]+(f.bad_carry and 1 or 0)end;return 34+assert(tonumber(n:match('^cape(%d)$')))+(f.bad_cape and 1 or 0)end,
+  has_node=function(u,n)read(u);if carry[n]then return true end;if f.added and f.added[n]then return true end;local i=tonumber(n:match('^cape(%d)$'));return i~=nil and i>=1 and i<=8 end,
+  node=function(u,n)read(u);if carry[n]then return carry[n]+(f.bad_carry and 1 or 0)end;if f.added and f.added[n]then return f.added[n]end;return 34+assert(tonumber(n:match('^cape(%d)$')))+(f.bad_cape and 1 or 0)end,
   animation_bone_mode=function(u)read(u);return f.mode end,
   -- The body's animation state machine (nil: none); the game only fights a hold while it runs.
   has_animation_state_machine=function(u)read(u);return f.machine~=nil end,
@@ -264,3 +264,53 @@ do
  assert(n.probe.release('Resume')and n.machine_calls==nil)
 end
 print('Continuous transfer lease: single ignore acquisition, body-only replay, idle/foreign ownership, partial failure and resume restoration passed')
+
+-- Game update 8.0.0: a 108-node Helldiver. Cape and carry sockets are found at their 8.0.0 node
+-- indices (logical + 1 after node 22). The added node 23 is attach_utility_slot, a socket under
+-- spine1 beside attach_samplepouch/attach_intelpad/target_designator: given back with them.
+-- Node 108 is held with the body.
+do
+ local map=dofile('freecam/subject_rig.lua').layout(108).map
+ local f=fixture({continuous=true,exclude_cape=true,exclude_carry=true});f.count=108;f.added={attach_utility_slot=23}
+ for i=1,108 do f.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ assert(f.probe.prepare(f.subject,0)==false,'The 107-node socket indices do not match a 108-node unit')
+ local g=fixture({continuous=true,exclude_cape=true,exclude_carry=true});g.count=108;g.added={attach_utility_slot=23}
+ for i=1,108 do g.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ -- The fixture's shifted name lookups (+1) are exactly the 8.0.0 indices of these sockets.
+ for _,i in pairs(carry)do assert(map[i]==i+1)end;for i=35,42 do assert(map[i]==i+1)end
+ g.bad_carry=true;g.bad_cape=true
+ assert(g.probe.prepare(g.subject,0))
+ for i=1,108 do g.poses[i][10]=i+500 end
+ assert(g.render(.1)and g.writes==108-8-6-1,'108 nodes less the cape, six carry sockets and the utility slot: '..g.writes)
+ for _,i in pairs(carry)do assert(not g.by_node[map[i]]and g.poses[map[i]][10]==map[i]+500,'8.0.0 carry socket '..map[i]..' is left to the game')end
+ for i=35,42 do assert(not g.by_node[map[i]],'8.0.0 cape node '..map[i]..' is left to the cloth')end
+ assert(not g.by_node[23]and g.poses[23][10]==523,'The added utility slot is left to the game')
+ assert(g.by_node[22]==1 and g.by_node[108]==1,'spine1 and the last node are held')
+ for step=1,20 do g.poses[23][10]=23+step;assert(g.render(.1+step*.01))end
+ assert(g.writes==108-8-6-1 and not g.by_node[23],'Utility slot changes alone trigger no writes')
+ local line=g.logs[1]
+ assert(line:find('nodes=93; cape_bones=excluded; carry_sockets=excluded',1,true),line)
+ assert(line:find('; held=1-22,27-28,30-31,34-35,44-108; given_back=',1,true),line)
+ for _,part in ipairs({'23:attach_utility_slot','24:attach_samplepouch','25:attach_intelpad','26:target_designator','29:sling','32:support_mg','33:support','36:cape1','43:cape8'})do
+  assert(line:find(part,1,true),'given_back names '..part..': '..line)
+ end
+ assert(g.probe.release('Resume'))
+ -- A 108-node skeleton without attach_utility_slot at node 23 is not the game's (a modded one,
+ -- Diver Dock): Freeze goes ahead without the hold, nothing is held or given back.
+ local h=fixture({continuous=true,exclude_cape=true,exclude_carry=true});h.count=108;h.bad_carry=true;h.bad_cape=true
+ for i=1,108 do h.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ assert(h.probe.prepare(h.subject,0)and not h.probe.active()and h.writes==0 and h.modes==0,'A 108-node unit without attach_utility_slot at node 23 is not held')
+ assert(h.logs[#h.logs]:find("108-node skeleton the game does not ship",1,true),h.logs[#h.logs])
+ local k=fixture({continuous=true,exclude_cape=true,exclude_carry=true});k.count=108;k.bad_carry=true;k.bad_cape=true;k.added={attach_utility_slot=24}
+ for i=1,108 do k.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ assert(k.probe.prepare(k.subject,0)and not k.probe.active()and k.writes==0 and k.modes==0,'A moved utility slot is not held')
+ -- Without the carry exclusion the added node is held with the body.
+ local c=fixture({continuous=true,exclude_cape=true});c.count=108;c.bad_cape=true;c.added={attach_utility_slot=23}
+ for i=1,108 do c.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ assert(c.probe.prepare(c.subject,0))
+ for i=1,108 do c.poses[i][10]=i+500 end
+ assert(c.render(.1)and c.writes==100 and c.by_node[23]==1,'carry included: utility slot held, '..c.writes)
+ assert(c.logs[1]:find('carry_sockets=included',1,true)and c.logs[1]:find('held=1-35,44-108; given_back=36:cape1,',1,true),c.logs[1])
+ assert(c.probe.release('Resume'))
+end
+print('Freeze pose hold: 108-node Helldiver (game 8.0.0) cape, carry sockets and the added utility slot at their new indices passed')

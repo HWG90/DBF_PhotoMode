@@ -145,5 +145,19 @@ throwing='chest';assert(not picker.center(eye),'A throwing node getter is a miss
 assert(not picker.center({pos={0,0,0/0},forward={1,0,0}})and not picker.center({pos={0,0,0},forward={0,0,0}}),'Invalid cameras refuse')
 sr.World.units_by_resource=nil;assert(not picker.center(eye),'Without the exact-resource inventory there is no skeleton focus')
 
+-- Game update 8.0.0: a 108-node Helldiver; its named joints sit one node later after spine1.
+do
+ local map=dofile('freecam/subject_rig.lua').layout(108).map
+ local shifted={};for name,index in pairs(indices)do shifted[name]=map[index]end
+ sr.World.units_by_resource=function()local out={};for i,u in ipairs(listed)do out[i]=u end;return out end
+ sr.Unit.has_node=function(u,name)assert(u.alive);return shifted[name]~=nil end
+ sr.Unit.node=function(u,name)assert(u.alive);return shifted[name]end
+ picker=M.new(sr)
+ local u=unit('8.0.0',5,0,0,{items=108,resource='helldiver'});u.nodes={}
+ local front=standing('Front',5,0);for index,point in pairs(front.nodes)do u.nodes[map[index]]=point end
+ listed={u};assert(math.abs(assert(picker.center(eye))-4.65)<1e-6,'A 108-node Helldiver is focused by its own joints')
+ u.items=109;assert(not picker.center(eye),'An unknown rig is not read')
+end
+
 type=real_type
 print('Scene picking: guarded unit reads, projection, nearest choice, Helldiver detection, 200 m cap, nearest-first, empty clicks and center skeleton focus passed')
