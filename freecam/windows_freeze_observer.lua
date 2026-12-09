@@ -2,6 +2,12 @@
 -- Helldivers first, then a bounded nearby multi-node scan. Four completed
 -- captures / sixteen attempts maximum. Never changes time or poses.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.consume(folder,pid)
  local path=folder..'/wj-freeze-observer.request'
  local f=io.open(path,'rb');if not f then return false end
@@ -20,7 +26,7 @@ function M.new(sr,now,measure,log,animation_source)
  local function stamp()local n=measure();assert(finite(n)and n>=0,'Observer clock unavailable');return n end
  local function valid(unit,world)return U.alive(unit)==true and U.world(unit)==world end
  local function root_source(row)
-  assert(valid(row.unit,work.world)and U.num_scene_graph_items(row.unit)==107,'Root source subject retired')
+  assert(valid(row.unit,work.world)and Rig.supported(U.num_scene_graph_items(row.unit)),'Root source subject retired')
   assert(tostring(U.resource_name(row.unit))==row.resource,'Root source identity changed')
   assert(U.animation_root_mode(row.unit)=='ignore','Root source mode changed')
   local function matrix(value)
@@ -72,7 +78,7 @@ function M.new(sr,now,measure,log,animation_source)
   end
   -- Only the qualified Helldiver lane reads animation-requested root motion.
   -- Copy matrices immediately; native scratch objects never survive callbacks.
-  if work.lane=='helldiver'and row.count==107 and row.resource:find('4d1c334d294dfa97',1,true)and result.root_mode=='ignore'then
+  if work.lane=='helldiver'and Rig.supported(row.count)and row.resource:find('4d1c334d294dfa97',1,true)and result.root_mode=='ignore'then
    local ok,source=pcall(root_source,row)
    if ok then result.root_source=source else result.root_source_error=tostring(source):sub(1,160):gsub('%c',' ')end
   end

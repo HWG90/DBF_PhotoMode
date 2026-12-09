@@ -6,6 +6,12 @@
 -- a separate finite driver owns selection, true-zero, focus, budget and cleanup.
 -- No ticks, polling, Math boxes, Unit IDs, engine hooks or automatic arming.
 local M={}
+-- Rig layouts: logical 107-node indices here, the unit's own indices at each engine call.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.choose_tracking(nearby)
  table.sort(nearby,function(a,b)return a.distance<b.distance end)
  if nearby[1]and nearby[1].distance<=6 and(not nearby[2]or nearby[2].distance-nearby[1].distance>=.75)then
@@ -139,8 +145,8 @@ local function factory(sr,policy,preview)
    q=quaternion(one(pack(B.rotation(matrix)),'userdata','Matrix4x4.rotation'),anchor),
    s=xyz(one(pack(B.scale(matrix)),'userdata','Matrix4x4.scale')),pose=pose},anchor)
  end
- local function read_node(unit,index,anchor)
-  return matrix_node(one(pack(U.local_pose(unit,index)),'userdata','Unit.local_pose'),anchor)
+ local function read_node(r,index,anchor)
+  return matrix_node(one(pack(U.local_pose(r.unit,Rig.physical(r.layout,index))),'userdata','Unit.local_pose'),anchor)
  end
  local function math_node(value)
   value=copy(value)
@@ -187,17 +193,18 @@ local function factory(sr,policy,preview)
   local expected=one(pack(I.from_hex(resource)),'userdata','IdString64.from_hex')
   local actual=one(pack(U.resource_name(r.unit)),'userdata','Unit.resource_name')
   check(one(pack(I.equal(actual,expected)),'boolean','IdString64.equal'),'Selected subject resource changed')
-  check(num(U.num_scene_graph_items,r.unit)==107,'Selected subject node count changed')
+  check(num(U.num_scene_graph_items,r.unit)==r.layout.count,'Selected subject node count changed')
  end
  local function topology(r,index)
   check(type(index)=='number'and index%1==0 and index>=1 and index<=107,'Subject node outside rig')
-  local node=r.topology[index];local values=pack(U.scene_graph_parent(r.unit,index))
+  local node=r.topology[index];local physical=Rig.physical(r.layout,index);local parent=Rig.physical(r.layout,node.parent)
+  local values=pack(U.scene_graph_parent(r.unit,physical))
   -- Current root1 is qualified to return zero values; other nodes return one integer.
-  check((node.parent==0 and(values.n==0 or values.n==1 and(values[1]==nil or values[1]==0)))or
-   (values.n==1 and type(values[1])=='number'and values[1]==node.parent),'Subject parent topology changed')
+  check((parent==0 and(values.n==0 or values.n==1 and(values[1]==nil or values[1]==0)))or
+   (values.n==1 and type(values[1])=='number'and values[1]==parent),'Subject parent topology changed')
   if node.name then
    check(one(pack(U.has_node(r.unit,node.name)),'boolean','Unit.has_node'),'Subject node name missing')
-   check(num(U.node,r.unit,node.name)==index,'Subject node-name index changed')
+   check(num(U.node,r.unit,node.name)==physical,'Subject node-name index changed')
   end
  end
  local function current(r,index,expected_mode)
@@ -205,7 +212,7 @@ local function factory(sr,policy,preview)
   local value=one(pack(U.animation_bone_mode(r.unit)),'string','Unit.animation_bone_mode')
   check(mode(value),'Unsupported subject bone mode')
   if expected_mode then check(value==expected_mode,'Subject bone mode changed')end
-  return value,index and read_node(r.unit,index)or nil
+  return value,index and read_node(r,index)or nil
  end
  local function result(fn,...)
   local values=pack(pcall(fn,...))
@@ -314,12 +321,13 @@ local function factory(sr,policy,preview)
     check(finite(key)and key%1==0 and key>=1 and type(unit)=='userdata','Subject inventory entry shape changed')
     if not seen[unit]then
      seen[unit]=true
-     local usable=false
+     local usable=false;local layout
      if not one(pack(U.alive(unit)),'boolean','Unit.alive')then skipped.dead=skipped.dead+1;skips=skips+1
      elseif U.world(unit)~=world then skipped.elsewhere=skipped.elsewhere+1;skips=skips+1
      else
       local count=U.num_scene_graph_items(unit)
-      if count==107 then usable=true
+      layout=Rig.layout(count)
+      if layout then usable=true
       else
        count=finite(count)and count%1==0 and count>=0 and count or -1
        skipped.nodes[count]=(skipped.nodes[count]or 0)+1;skips=skips+1
@@ -344,7 +352,7 @@ local function factory(sr,policy,preview)
       local priority=unit==preferred and 0 or 1;local at=#candidates+1
       for j,row in ipairs(candidates)do if priority<row.priority or priority==row.priority and
        (distance<row.distance or distance==row.distance and key<row.key)then at=j;break end end
-      if at<=limit then table.insert(candidates,at,{unit=unit,distance=distance,key=key,priority=priority});if #candidates>limit then table.remove(candidates)end end
+      if at<=limit then table.insert(candidates,at,{unit=unit,distance=distance,key=key,priority=priority,layout=layout});if #candidates>limit then table.remove(candidates)end end
      end
     end
    end
@@ -354,8 +362,13 @@ local function factory(sr,policy,preview)
     local unit=row.unit
     local identity='photographic-subject-'..next_generation..'-'..i;local label='Helldiver '..i..(point and string.format(' (%.1f m)',math.sqrt(row.distance))or '')
     local target={identity=identity,label=label,resource=resource,node_count=107}
-    local r={identity=identity,label=label,unit=unit,world=world,rig=rig,topology=topology_copy,nodes={},refresh_nodes={}}
+    local r={identity=identity,label=label,unit=unit,world=world,rig=rig,topology=topology_copy,nodes={},refresh_nodes={},layout=row.layout}
     lifetime(r);for node=1,107 do topology(r,node)end
+    -- Nodes the layout adds (none on the 107-node rig) are proven by their parent too.
+    for physical,parent in pairs(row.layout.added)do
+     local values=pack(U.scene_graph_parent(unit,physical))
+     check(values.n==1 and values[1]==parent,'Subject added node topology changed')
+    end
     found[i]=target;next_records[target]=r
    end
    generation=next_generation;records=next_records
@@ -370,12 +383,16 @@ local function factory(sr,policy,preview)
    end
    if type(policy.log)=='function'then
     local parts={}
+    -- Rig layouts of the listed Helldivers: 107 nodes before game update 8.0.0, 108 after.
+    local listed={};for _,row in ipairs(candidates)do listed[row.layout.count]=(listed[row.layout.count]or 0)+1 end
+    local sizes={};for count in pairs(listed)do sizes[#sizes+1]=count end;table.sort(sizes)
+    for i,count in ipairs(sizes)do sizes[i]=count..' nodes x'..listed[count]end
     local counts={};for count in pairs(skipped.nodes)do counts[#counts+1]=count end;table.sort(counts)
     for _,count in ipairs(counts)do parts[#parts+1]=(count<0 and'unreadable'or count)..' nodes x'..skipped.nodes[count]end
     if skipped.dead>0 then parts[#parts+1]='not alive x'..skipped.dead end
     if skipped.elsewhere>0 then parts[#parts+1]='other world x'..skipped.elsewhere end
     pcall(policy.log,string.format('Subject discovery: scanned=%d listed=%d',scanned,#found)..(began and string.format(' elapsed_ms=%.3f',(policy.measure()-began)*1000)or '')..
-     (#parts>0 and'; skipped '..table.concat(parts,', ')or''))
+     (#sizes>0 and'; listed '..table.concat(sizes,', ')or'')..(#parts>0 and'; skipped '..table.concat(parts,', ')or''))
    end
    return found
   end)
@@ -398,11 +415,11 @@ local function factory(sr,policy,preview)
    for target,r in pairs(records)do
     if not r.retired and r.world==world then
      record(target,rig);lifetime(r);topology(r,7)
-     local anchor=matrix_values(U.world_pose(r.unit,7));local same=true
+     local anchor=matrix_values(U.world_pose(r.unit,Rig.physical(r.layout,7)));local same=true
      for i=1,12 do if math.abs(anchor[i]-camera_pose[i])>.0001 then same=false;break end end
      if same then check(not found,'Camera anchor is ambiguous');found=target end
      if view_position and U.has_node(r.unit,'head')==true then
-      local node=U.node(r.unit,'head');check(finite(node)and node%1==0 and node>=1 and node<=107,'Head bounds changed')
+      local node=U.node(r.unit,'head');check(finite(node)and node%1==0 and node>=1 and node<=r.layout.count,'Head bounds changed')
       local p=xyz(U.world_position(r.unit,node));local d=0
       for i=1,3 do d=d+(p[i]-view_position[i])^2 end
       nearby[#nearby+1]={target=target,distance=math.sqrt(d)}
@@ -425,7 +442,7 @@ local function factory(sr,policy,preview)
   return result(function()
    local r=record(target,rig);lifetime(r)
    check(type(index)=='number'and index%1==0 and index>=1 and index<=107,'Node index outside the rig')
-   local matrix=one(pack(U.world_pose(r.unit,index)),'userdata','Unit.world_pose')
+   local matrix=one(pack(U.world_pose(r.unit,Rig.physical(r.layout,index))),'userdata','Unit.world_pose')
    return xyz(one(pack(B.translation(matrix)),'userdata','Matrix4x4.translation'))
   end)
  end
@@ -435,7 +452,7 @@ local function factory(sr,policy,preview)
   return result(function()
    local r=record(target,rig);lifetime(r)
    check(type(index)=='number'and index%1==0 and index>=1 and index<=107,'Node index outside the rig')
-   local matrix=one(pack(U.world_pose(r.unit,index)),'userdata','Unit.world_pose')
+   local matrix=one(pack(U.world_pose(r.unit,Rig.physical(r.layout,index))),'userdata','Unit.world_pose')
    return{position=xyz(one(pack(B.translation(matrix)),'userdata','Matrix4x4.translation')),
     rotation=quaternion(one(pack(B.rotation(matrix)),'userdata','Matrix4x4.rotation'))}
   end)
@@ -445,7 +462,7 @@ local function factory(sr,policy,preview)
   return result(function()
    local r=record(target,rig);lifetime(r)
    check(U.has_node(r.unit,'head')==true,'Selected subject head unavailable')
-   local head=U.node(r.unit,'head');check(finite(head)and head%1==0 and head>=1 and head<=107,'Selected head bounds')
+   local head=U.node(r.unit,'head');check(finite(head)and head%1==0 and head>=1 and head<=r.layout.count,'Selected head bounds')
    local pose=U.world_pose(r.unit,1);local forward=xyz(B.forward(pose))
    local frame={explicit_subject=true,identity=r.identity,root_handle=r.unit,world=r.world,rig_nodes=rig.nodes,
     position=xyz(U.world_position(r.unit,1)),head=xyz(U.world_position(r.unit,head)),
@@ -460,14 +477,14 @@ local function factory(sr,policy,preview)
   return result(function()
    local r=record(target,rig);lifetime(r)
    local function bone(index)
-    local m=matrix_values(one(pack(U.world_pose(r.unit,index)),'userdata','Unit.world_pose'))
+    local m=matrix_values(one(pack(U.world_pose(r.unit,Rig.physical(r.layout,index))),'userdata','Unit.world_pose'))
     return{p={m[10],m[11],m[12]},x={m[1],m[2],m[3]},y={m[4],m[5],m[6]},z={m[7],m[8],m[9]}}
    end
    local bones={root=bone(1)}
    for _,name in ipairs({'hips','chest','head'})do
     if U.has_node(r.unit,name)==true then
-     local index=U.node(r.unit,name);check(finite(index)and index%1==0 and index>=1 and index<=107,'Anchor bone bounds')
-     bones[name]=bone(index)
+     local index=U.node(r.unit,name);check(finite(index)and index%1==0 and index>=1 and index<=r.layout.count,'Anchor bone bounds')
+     bones[name]=bone(assert(Rig.logical(r.layout,index),'Anchor bone outside the rig'))
     end
    end
    local forward=bones.root.y
@@ -492,7 +509,7 @@ local function factory(sr,policy,preview)
   return result(function()
    local r=record(target,rig);local actual_mode=current(r)
    for i=1,107 do topology(r,i)end
-   local nodes={};for i=8,92 do nodes[i]=read_node(r.unit,i)end
+   local nodes={};for i=8,92 do nodes[i]=read_node(r,i)end
    if r.mode and r.mode.attempt and actual_mode==r.mode.attempt.target then
     acknowledged_mode(r,r.mode.attempt.before,actual_mode)
    end
@@ -513,7 +530,7 @@ local function factory(sr,policy,preview)
    -- New anchor indices are read-only and not part of the prior 85-body-node
    -- live getter proof. Preserve actual scale and quaternion sign, without math
    -- constructor conversion; the finite driver must refuse an unexpected read.
-   for i=1,107 do if i<8 or i>92 then nodes[i]=read_node(r.unit,i,true)end end
+   for i=1,107 do if i<8 or i>92 then nodes[i]=read_node(r,i,true)end end
    return{identity=r.identity,resource=resource,node_count=107,mode=actual_mode,nodes=nodes}
   end)
  end end
@@ -534,7 +551,7 @@ local function factory(sr,policy,preview)
    local temporary=matrix_from(value.pose)
    matrix_node(temporary) -- Validate actual target PQS without rebuilding its quaternion.
    r.nodes[index]=entry;begin_attempt(entry,expected,value,expected_mode);r.scene_dirty=true
-   local called=pack(pcall(U.set_local_pose,r.unit,index,temporary));status.last_result=receipt(called)
+   local called=pack(pcall(U.set_local_pose,r.unit,Rig.physical(r.layout,index),temporary));status.last_result=receipt(called)
    check(called[1]and called[2]~=false,called[1]and(called[3]or'Subject pose setter refused')or called[2])
    local _,after=current(r,index,expected_mode)
    if not equal(after,value)then
@@ -593,24 +610,24 @@ local function factory(sr,policy,preview)
     if actual_mode==entry.base or actual_mode~=entry.value then r.mode=nil end
    end
    for index,entry in pairs(r.nodes)do
-    topology(r,index);local actual=read_node(r.unit,index)
+    topology(r,index);local actual=read_node(r,index)
     if entry.attempt then check(known(entry,actual),'Node cleanup remains unknown: node '..index);clear_attempt(entry);entry.value=copy(actual)end
     if equal(actual,entry.base)or not equal(actual,entry.value)then r.nodes[index]=nil end
     expected_nodes[index]=copy(actual)
    end
    -- Retain restored baselines through commit too: scene evaluation must not
    -- silently change a node whose local setters have just restored it.
-   for index in pairs(r.refresh_nodes)do if not expected_nodes[index]then topology(r,index);expected_nodes[index]=read_node(r.unit,index)end end
+   for index in pairs(r.refresh_nodes)do if not expected_nodes[index]then topology(r,index);expected_nodes[index]=read_node(r,index)end end
    authorize('commit',target)
    if preview then
     record(target,rig);current(r,nil,actual_mode)
-    for index,expected in pairs(expected_nodes)do topology(r,index);check(equal(read_node(r.unit,index),expected),'Subject changed during preview authorization')end
+    for index,expected in pairs(expected_nodes)do topology(r,index);check(equal(read_node(r,index),expected),'Subject changed during preview authorization')end
    end
    r.refresh_expected={mode=actual_mode,nodes=expected_nodes}
    local called=pack(pcall(W.update_unit,r.world,r.unit));status.last_commit=receipt(called)
    check(called[1]and called[2]~=false,called[1]and(called[3]or'Subject scene refresh refused')or called[2])
    current(r,nil,actual_mode)
-   for index,expected in pairs(expected_nodes)do topology(r,index);check(equal(read_node(r.unit,index),expected),'Subject changed during scene refresh: node '..index..', mode '..actual_mode)end
+   for index,expected in pairs(expected_nodes)do topology(r,index);check(equal(read_node(r,index),expected),'Subject changed during scene refresh: node '..index..', mode '..actual_mode)end
    if r.cape then
     if next(r.nodes)or r.mode then apply_cape(r)else restore_cape(r)end
    elseif not next(r.nodes)and not r.mode then r.cape_capture_done=nil end
@@ -627,7 +644,7 @@ local function factory(sr,policy,preview)
    local r=record(target,rig)
    if r.mode and not r.mode.attempt then local actual=current(r);if actual==r.mode.base or actual~=r.mode.value then r.mode=nil end end
    for index,entry in pairs(r.nodes)do if not entry.attempt then
-    topology(r,index);local actual=read_node(r.unit,index)
+    topology(r,index);local actual=read_node(r,index)
     if equal(actual,entry.base)or not equal(actual,entry.value)then r.nodes[index]=nil end
    end end
    check(not next(r.nodes)and not r.mode,'Subject still shows owned writes after a takeover')

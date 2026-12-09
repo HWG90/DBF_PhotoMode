@@ -3,6 +3,12 @@
 -- Only copied scalars survive callbacks. Cleanup restores bone transfer, never
 -- rewinds a pose or advances simulation. No discovery or work outside the trial.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.consume(folder,pid)
  local path=folder..'/wj-freeze-pose-probe.request';local f=io.open(path,'rb');if not f then return false end
  local value=f:read(64);f:close()
@@ -40,7 +46,8 @@ function M.new(sr,log,measure,options)
   if N.game_session()~=w.session or A.main_world()~=w.world then return false end
   local alive=U.alive(w.unit);if alive==false then return false end
   assert(alive==true and U.world(w.unit)==w.world,'Pose trial unit world unavailable')
-  assert(U.num_scene_graph_items(w.unit)==107,'Pose trial rig changed')
+  local count=U.num_scene_graph_items(w.unit)
+  assert(w.layout and count==w.layout.count or not w.layout and Rig.supported(count),'Pose trial rig changed')
   assert(I.equal(U.resource_name(w.unit),I.from_hex('4d1c334d294dfa97'))==true,'Pose trial resource changed')
   return true
  end
@@ -130,15 +137,18 @@ function M.new(sr,log,measure,options)
    assert(type(w.session)=='userdata'and valid(w),'Pose trial subject retired')
    w.mode=U.animation_bone_mode(w.unit)
    assert(w.mode=='position_and_rotation','Release the held pose before testing the skeleton')
+   -- Cape and carry indices are logical (107-node rig); the unit's own are layout.map[...].
+   -- A node the layout adds (8.0.0: node 23 under spine1) is held like every other body node.
+   w.layout=assert(Rig.layout(U.num_scene_graph_items(w.unit)),'Pose trial rig changed')
+   local map=w.layout.map;local released={}
    if exclude_cape then for i=1,8 do
     local name='cape'..i
-    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==34+i,'Cape exclusion rig changed')
+    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==map[34+i],'Cape exclusion rig changed');released[map[34+i]]=true
    end end
-   local released={}
    if carry then for name,index in pairs(carry)do
-    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==index,'Carry socket rig changed');released[index]=true
+    assert(U.has_node(w.unit,name)==true and U.node(w.unit,name)==map[index],'Carry socket rig changed');released[map[index]]=true
    end end
-   for index=1,107 do if not(exclude_cape and index>=35 and index<=42 or released[index])then
+   for index=1,w.layout.count do if not released[index]then
     w.indices[#w.indices+1]=index;w.poses[index]=matrix(w,index)
    end end
    assert(valid(w)and U.animation_bone_mode(w.unit)==w.mode,'Pose trial capture changed')

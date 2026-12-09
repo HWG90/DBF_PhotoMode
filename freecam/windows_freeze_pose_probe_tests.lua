@@ -255,3 +255,26 @@ do
  assert(n.probe.release('Resume')and n.machine_calls==nil)
 end
 print('Continuous transfer lease: single ignore acquisition, body-only replay, idle/foreign ownership, partial failure and resume restoration passed')
+
+-- Game update 8.0.0: a 108-node Helldiver. Cape and carry sockets are found at their 8.0.0 node
+-- indices (logical + 1 after node 22); the added node 23 and node 108 are held with the body.
+do
+ local map=dofile('freecam/subject_rig.lua').layout(108).map
+ local f=fixture({continuous=true,exclude_cape=true,exclude_carry=true});f.count=108
+ for i=1,108 do f.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ assert(f.probe.prepare(f.subject,0)==false,'The 107-node socket indices do not match a 108-node unit')
+ local g=fixture({continuous=true,exclude_cape=true,exclude_carry=true});g.count=108
+ for i=1,108 do g.poses[i]={1,0,0,0,1,0,0,0,1,i,0,0}end
+ -- The fixture's shifted name lookups (+1) are exactly the 8.0.0 indices of these sockets.
+ for _,i in pairs(carry)do assert(map[i]==i+1)end;for i=35,42 do assert(map[i]==i+1)end
+ g.bad_carry=true;g.bad_cape=true
+ assert(g.probe.prepare(g.subject,0))
+ for i=1,108 do g.poses[i][10]=i+500 end
+ assert(g.render(.1)and g.writes==108-8-6,'108 nodes less the cape and six carry sockets: '..g.writes)
+ for _,i in pairs(carry)do assert(not g.by_node[map[i]]and g.poses[map[i]][10]==map[i]+500,'8.0.0 carry socket '..map[i]..' is left to the game')end
+ for i=35,42 do assert(not g.by_node[map[i]],'8.0.0 cape node '..map[i]..' is left to the cloth')end
+ assert(g.by_node[23]==1 and g.by_node[108]==1,'The added node and the last node are held')
+ assert(g.logs[1]:find('nodes=94; cape_bones=excluded; carry_sockets=excluded',1,true),g.logs[1])
+ assert(g.probe.release('Resume'))
+end
+print('Freeze pose hold: 108-node Helldiver (game 8.0.0) cape and carry sockets at their new indices passed')

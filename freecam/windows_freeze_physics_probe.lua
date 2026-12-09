@@ -3,6 +3,12 @@
 -- followed by enable on the same live, selected, visibly rotating Helldiver.
 -- Never call this a restoration of arbitrary pre-existing physics flags.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 function M.consume(folder,pid)
  local path=folder..'/wj-freeze-physics-probe.request';local f=io.open(path,'rb');if not f then return false end
  local value=f:read(64);f:close()
@@ -24,7 +30,7 @@ function M.new(sr,log,measure)
   if N.game_session()~=w.session or A.main_world()~=w.world then return false end
   local alive=U.alive(w.unit);if alive==false then return false end
   assert(alive==true and U.world(w.unit)==w.world,'Physics subject world unavailable')
-  assert(U.num_scene_graph_items(w.unit)==107,'Physics subject rig changed')
+  assert(Rig.supported(U.num_scene_graph_items(w.unit)),'Physics subject rig changed')
   local expected=I.from_hex('4d1c334d294dfa97')
   assert(I.equal(U.resource_name(w.unit),expected)==true,'Physics subject resource changed')
   return true

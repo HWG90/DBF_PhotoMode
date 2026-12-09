@@ -436,3 +436,46 @@ do
  check(not table.concat(lines,'\n'):find('skipped',1,true),'A clean discovery logs no skip list')
 end
 print('steam_subject_native discovery skips: node count, not alive and clean runs passed')
+
+-- Game update 8.0.0 (Steam build 26926980): the Helldiver has 108 nodes. The adapter lists it,
+-- reads and writes the logical 107-node rig at the unit's own node indices and never touches
+-- the added node 23 (Photo Mode said "No listed subject is available", log scanned=1 listed=0).
+do
+ local Rig=dofile('freecam/subject_rig.lua');local layout=Rig.layout(108)
+ local f=fixture();local lines={};f.policy.log=function(m)lines[#lines+1]=m end;f.policy.measure=function()return 0 end
+ f.count=108
+ local physical={};for logical=1,107 do physical[layout.map[logical]]=clone(f.nodes[logical])end
+ physical[23]={pose={0,0,0,1,1,1,1,0,0,9,9,9}};local added=clone(physical[23])
+ f.nodes=physical;f.original=clone(physical)
+ local U=f.sr.Unit;local touched={}
+ local parent,node,set=U.scene_graph_parent,U.node,U.set_local_pose
+ U.scene_graph_parent=function(value,index)
+  check(index>=1 and index<=108 and index%1==0,'Physical parent index');parent(value,1)
+  if index==1 then return end
+  if layout.added[index]then return layout.added[index]end
+  return layout.map[f.rig.nodes[layout.inverse[index]].parent]
+ end
+ U.node=function(value,name)local logical=node(value,name);return logical and layout.map[logical]end
+ U.set_local_pose=function(value,index,temporary)touched[index]=true;return set(value,index,temporary)end
+ f:arm();f:step()
+ local found,why=f.adapter.discover(f.resource,4,f.rig,{0,0,0});check(found,why)
+ check(#found==1 and found[1].node_count==107 and not found.skipped,'A 108-node Helldiver is listed with the logical rig')
+ local text=table.concat(lines,'\n')
+ check(text:find('Subject discovery: scanned=1 listed=1',1,true)and text:find('listed 108 nodes x1',1,true),'The log names the listed layout')
+ f.target=found[1]
+ local snap=f:snapshot()
+ for logical=8,92 do check(snap.nodes[logical].pose[10]==float(logical/10),'Logical node '..logical..' is read from node '..layout.map[logical])end
+ local desired=f:desired()
+ f:step();check(f.adapter.set_node(f.target,f.rig,40,snap.nodes[40],desired,snap.mode))
+ check(touched[layout.map[40]]and not touched[40]and not touched[23],'Logical node 40 is written at node 41; the added node is not written')
+ f:step();check(f.adapter.set_node(f.target,f.rig,22,snap.nodes[22],desired,snap.mode));check(touched[22],'Nodes before the insertion keep their index')
+ check(same(f.nodes[23],added),'The added node keeps its pose')
+ -- A 108-node unit whose added node hangs elsewhere is not this layout and is refused.
+ local g=fixture();g.count=108
+ g.sr.Unit.scene_graph_parent=function(value,index)if index==1 then return end;if index==23 then return 8 end
+  return layout.map[g.rig.nodes[layout.inverse[index]].parent]end
+ g.sr.Unit.node=function(value,name)return layout.map[tonumber(name:match('^bone_(%d+)$'))]end
+ g:arm();local refused,reason=g.adapter.discover(g.resource,4,g.rig,{0,0,0})
+ check(refused==nil and tostring(reason):find('added node',1,true)and g.writes==0,'A different 108-node graph is refused before listing')
+end
+print('steam_subject_native 108-node Helldiver (game 8.0.0): listing, logical reads and writes, added node untouched passed')

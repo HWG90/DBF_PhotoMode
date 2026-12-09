@@ -84,7 +84,7 @@ function M.unsupported(skipped)
  end
  if total==0 or total>128 then return nil end
  table.sort(counts);for i,count in ipairs(counts)do counts[i]=tostring(count)end
- return string.format("No Helldiver War Journalist can pose: %d found with %s bones (needs 107). Please report it with your log.",
+ return string.format("No Helldiver War Journalist can pose: %d found with %s bones (needs 107, or 108 since game update 8.0.0). Please report it with your log.",
   total,table.concat(counts,', '))
 end
 function M.new(adapter,bank,is_frozen)

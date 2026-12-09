@@ -1,5 +1,11 @@
 -- Photographic selection only; does not claim local-player ownership.
 local M={}
+-- Rig layouts (subject_rig.lua): the 107-node Helldiver, and the 108-node one since game update 8.0.0.
+local Rig=(function()
+ local ok,value=pcall(function()return mod.require('src/subject_rig.lua')end)
+ if ok and type(value)=='table'and type(value.layout)=='function'then return value end
+ return dofile((rawget(_G,'DBF_PHOTO_TEST_ROOT')or'freecam/')..'subject_rig.lua')
+end)()
 -- Diagnostic only: world = local * parent implies parent = inverse(local) * world.
 -- A derived match never grants a visibility lease or changes any transform.
 function M.root_parent_pose(sr,unit)
@@ -235,8 +241,9 @@ function M.inventory(sr,log,clock)
   elseif state.total and state.cursor>state.total and not state.pending and not state.nested then
    if type(U.num_scene_graph_items)=='function'then
     local resource=tostring(U.resource_name(state.owner))
-    if resource:lower():find('4d1c334d294dfa97',1,true)and U.num_scene_graph_items(state.owner)==107 then
-     state.parents[#state.parents+1]={unit=state.owner,resource=resource,meshes=U.num_meshes(state.owner),nodes=107,body=true}
+    local nodes=U.num_scene_graph_items(state.owner)
+    if resource:lower():find('4d1c334d294dfa97',1,true)and Rig.supported(nodes)then
+     state.parents[#state.parents+1]={unit=state.owner,resource=resource,meshes=U.num_meshes(state.owner),nodes=nodes,body=true}
     end
    end
    local unmatched=false;for _,row in ipairs(state.nearby)do if not state.direct[row.unit]then unmatched=true;break end end

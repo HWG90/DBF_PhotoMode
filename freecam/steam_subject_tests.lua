@@ -564,7 +564,7 @@ do
  f.candidates={skipped={nodes={[111]=1}}}
  assert(c.refresh(),'Discovery that skips every unit still succeeds')
  local message=c.status().message
- assert(message:find('111 bones',1,true)and message:find('needs 107',1,true),'An unsupported Helldiver is named with its bone count: '..message)
+ assert(message:find('111 bones',1,true)and message:find('needs 107, or 108',1,true),'An unsupported Helldiver is named with its bone count: '..message)
  f.adapter.locate=function()return nil end
  local ok,why=c.select_unit({})
  assert(not ok and why=="this Helldiver can't be posed yet",'A picked unsupported Helldiver gets a short reason: '..tostring(why))
