@@ -20,7 +20,7 @@ Published 9 December 2026 from Linux, the day after Steam game build 26926980 (g
 | Site | State |
 |---|---|
 | GitHub | https://github.com/HWG90/DBF_PhotoMode/releases/tag/v1.4.2, Latest. Assets: the ZIP and `SHA256SUMS.txt`; API digests and a fresh download match. Notes: `docs/RELEASE-1.4.2.md`. |
-| Nexus 17248 | File 76320, "War Journalist 1.4.2 - Boot Mod Loader and Chef", version 1.4.2, uploaded as an update of the 1.4.1 file (73696) with "Archive existing file" and "Update mod version"; changelog added. Mod version 1.4.2, short description and NEW IN 1.4.2 block; header and version lines changed; the user's own header lines kept; 8 photos before and after. Virus scan still in progress at the time of writing. |
+| Nexus 17248 | File 76320, "War Journalist 1.4.2 - Boot Mod Loader and Chef", version 1.4.2, uploaded as an update of the 1.4.1 file (73696) with "Archive existing file" and "Update mod version"; changelog added. Mod version 1.4.2, short description and NEW IN 1.4.2 block; header and version lines changed; the user's own header lines kept; 8 photos before and after. Virus scan: Safe to use. |
 | Ayaka 4948 | Version 1.4.2, update https://ayakamods.com/mods/war-journalist-helldivers-2-photo-mode.4948/update/9861/ ("1.4.2 — Game update 8.0.0"), download URL the GitHub v1.4.2 release. Overview NEW IN block and version lines changed; 6 inline images and 11 gallery attachments before and after. Tag line: "1.4.2: works with game update 8.0.0. Posing, Freeze and picking work again." |
 | Discord | Not updated (not asked for). |
 
@@ -28,10 +28,8 @@ Copy follows the user's rules: one download first, Chef section, "Developed on L
 
 ## Local Arsenal
 
-Release files unpacked to `~/.config/hd2arsenal/mods/War-Journalist-1.4.2`, all 18 `FILES-SHA256.txt` lines verified. The library record of `7020a1c8` (label, description, path, luaPaths) is switched to that folder once the game has exited and the harness lock is free; the dev.4 folder stays as rollback.
+Release files unpacked to `~/.config/hd2arsenal/mods/War-Journalist-1.4.2`, all 18 `FILES-SHA256.txt` lines verified. The library record of `7020a1c8` (label "War Journalist 1.4.2", the release description, path, luaPaths) was switched to that folder at 11:58 local, after the game exited and LuaJIT Proton was redeployed (the user's normal profile, deployed). Backup: `repair-backups/hd2a_data-before-wj-1.4.2-release-20261209-115847.json`. The dev.4 folder stays as rollback. It reaches the game on the next Deploy of profile Lua5.1.
 
 ## Pending
 
-- Nexus virus scan result.
-- Arsenal record switch (see above).
 - Chef Shared Loader on 26926980, and native Windows reports.
