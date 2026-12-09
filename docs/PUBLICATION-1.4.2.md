@@ -1,6 +1,6 @@
 # War Journalist 1.4.2 publication record
 
-Published 9 December 2026 from Linux, the day after Steam game build 26926980 (game update 8.0.0) arrived. One package for Boot Mod Loader and Chef Shared Loader 1.4.0 or newer. The user asked: "Then publish release on git, nexus, and ayaka". Discord was not part of this release.
+Published 9 December 2026 from Linux, the day after Steam game build 26926980 (game update 8.0.0) arrived. One package for Boot Mod Loader and Chef Shared Loader 1.4.0 or newer. The user asked: "Then publish release on git, nexus, and ayaka". Discord was updated afterwards, when the user asked.
 
 ## Source and package
 
@@ -22,9 +22,9 @@ Published 9 December 2026 from Linux, the day after Steam game build 26926980 (g
 | GitHub | https://github.com/HWG90/DBF_PhotoMode/releases/tag/v1.4.2, Latest. Assets: the ZIP and `SHA256SUMS.txt`; API digests and a fresh download match. Notes: `docs/RELEASE-1.4.2.md`. |
 | Nexus 17248 | File 76320, "War Journalist 1.4.2 - Boot Mod Loader and Chef", version 1.4.2, uploaded as an update of the 1.4.1 file (73696) with "Archive existing file" and "Update mod version"; changelog added. Mod version 1.4.2, short description and NEW IN 1.4.2 block; header and version lines changed; the user's own header lines kept; 8 photos before and after. Virus scan: Safe to use. |
 | Ayaka 4948 | Version 1.4.2, update https://ayakamods.com/mods/war-journalist-helldivers-2-photo-mode.4948/update/9861/ ("1.4.2 — Game update 8.0.0"), download URL the GitHub v1.4.2 release. Overview NEW IN block and version lines changed; 6 inline images and 11 gallery attachments before and after. Tag line: "1.4.2: works with game update 8.0.0. Posing, Freeze and picking work again." |
-| Discord | Not updated (not asked for). |
+| Discord | Updated later the same day at the user's request ("Update the discord post"): thread title "🪿War Journalist 1.4.2 — Game Update 8.0.0" (was "… 1.4.1 — All-Bones & Natural Limits"); starter replaced (1,890 characters), its image kept. No announcement, no mentions. |
 
-Copy follows the user's rules: one download first, Chef section, "Developed on Linux via Proton.", no "not tested" lines. Thanks to Devist8er on every page. Proof screenshots: `dist/releases/1.4.2/NEXUS-PUBLISHED.jpg`, `AYAKA-PUBLISHED.jpg` (not committed). Page copy: `dist/releases/1.4.2/copy/`. Published through Chromium with Claude in Chrome.
+Copy follows the user's rules: one download first, Chef section, "Developed on Linux via Proton.", no "not tested" lines. Thanks to Devist8er on every page. Proof screenshots: `dist/releases/1.4.2/NEXUS-PUBLISHED.jpg`, `AYAKA-PUBLISHED.jpg`, `DISCORD-PUBLISHED.jpg` (not committed). Page copy: `dist/releases/1.4.2/copy/`. Published through Chromium with Claude in Chrome.
 
 ## Local Arsenal
 
