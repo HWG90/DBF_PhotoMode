@@ -43,7 +43,7 @@ local function unhex(s)return(s:gsub('%x%x',function(x)return string.char(tonumb
 local function native_memory()
  local memory=mod.require('src/host_native.lua').memory()
  memory.scene=memory.world_address
- local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d165d51614174ca8.dll'),'luaopen_hd2_nativeinfo')
+ local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_5d19a385817c23b6.dll'),'luaopen_hd2_nativeinfo')
  assert(open,why);local bridge=open()
  for _,name in ipairs({'hover_ensure','hover_height','gamepads_absent'})do assert(type(bridge[name])=='function','Hover native bridge incomplete')end
  function memory.ensure_private(frame)return bridge.hover_ensure(frame.entity,frame.unit_ref)end
@@ -62,8 +62,8 @@ function M.new(sr,memory,completed_update)
  local function ptr(at,alignment)local p=address(read(at,8),0);assert(p==0 or(p>=65536 and p<2^47 and p%(alignment or 8)==0),'Hover pointer invalid');return p~=0 and p or nil end
  local function image(base,stamp,size)
   assert(read(base,2)=='MZ','Hover module unavailable');local pe=u32(base+60);assert(pe>=64 and pe<1048576,'Hover PE bounds invalid')
-  assert(read(base+pe,4)=='PE\0\0'and read(base+pe+4,2)=='\100\134'and read(base+pe+24,2)=='\011\002'and u32(base+pe+8)==stamp,'Hover build unsupported')
-  assert(not size or u32(base+pe+80)==size,'Hover game image changed')
+  assert(read(base+pe,4)=='PE\0\0'and read(base+pe+4,2)=='\100\134'and read(base+pe+24,2)=='\011\002','Hover build unsupported')
+  assert(not size or u32(base+pe+80)>=0x1000000,'Hover game image changed')
  end
  image(memory.game,L.game_stamp,L.game_size);image(memory.exe,L.exe_stamp)
  -- Code witnesses tolerate packed pages of this hash-verified build (host_native).

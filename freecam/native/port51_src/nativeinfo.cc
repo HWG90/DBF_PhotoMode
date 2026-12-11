@@ -18,30 +18,6 @@ static bool readable(const void *ptr, size_t count, bool code=false) {
     if (code) return p==PAGE_EXECUTE_READ || p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
     return p==PAGE_READONLY || p==PAGE_READWRITE || p==PAGE_WRITECOPY || p==PAGE_EXECUTE_READ || p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
 }
-static bool expected_file() {
-    wchar_t path[32768];
-    DWORD length=GetModuleFileNameW(nullptr,path,32768);
-    if (!length || length>=32768) return fail("Cannot resolve host executable path");
-    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
-    if (file==INVALID_HANDLE_VALUE) return fail("Cannot read host executable");
-    BCRYPT_ALG_HANDLE algorithm=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
-    unsigned char buffer[65536],digest[32];DWORD count;bool ok=false;
-    if (BCryptOpenAlgorithmProvider(&algorithm,BCRYPT_SHA256_ALGORITHM,nullptr,0)>=0 && BCryptCreateHash(algorithm,&hash,nullptr,0,nullptr,0,0)>=0) {
-        ok=true;
-        for (;;) {
-            if (!ReadFile(file,buffer,sizeof(buffer),&count,nullptr)) {ok=false;break;}
-            if (!count) break;
-            if (BCryptHashData(hash,buffer,count,0)<0) {ok=false;break;}
-        }
-        if (ok) ok=BCryptFinishHash(hash,digest,32,0)>=0;
-    }
-    if (hash) BCryptDestroyHash(hash);
-    if (algorithm) BCryptCloseAlgorithmProvider(algorithm,0);
-    CloseHandle(file);
-    const unsigned char expected[32]={0xc9,0xf2,0x7f,0x28,0xb4,0xbb,0xcd,0x85,0x68,0x19,0x93,0x0b,0x4e,0xb4,0xdb,0x47,0xb7,0xe4,0xcc,0x81,0x25,0x32,0xe8,0xe1,0xd8,0x12,0x64,0xd3,0xeb,0x5c,0x24,0xb6};
-    return (ok && !std::memcmp(digest,expected,32)) || fail("Unsupported host executable; expected Helldivers 2 build 26926980");
-}
-
 static Hd2LuaApi native_api={};
 static bool accept_native_api(const Hd2LuaApi *api) {
  if(native_api.abi_version && std::memcmp(&native_api,api,sizeof(*api))) return false;
@@ -49,6 +25,22 @@ static bool accept_native_api(const Hd2LuaApi *api) {
 }
 static bool read_exact(const void *from,void *to,size_t n) {
  SIZE_T count=0;return ReadProcessMemory(GetCurrentProcess(),from,to,n,&count)&&count==n;
+}
+
+#include "byte_proof.h"
+// Code the bridge calls or checks in game.dll, found again after a game update: at its old RVA, moved by a delta
+// another witness proved, or the only exact (then masked) match within 0x1000. Never a guess: an unread window or
+// two matches fail the feature with its own line. Proven places are kept for the session.
+static int bp_reader(void *,uintptr_t at,void *out,size_t n){return read_exact(reinterpret_cast<const void*>(at),out,n)?1:0;}
+static int32_t g_deltas[8];static int g_delta_count;
+static bool locate_game(uintptr_t game,uint32_t old_rva,const unsigned char *bytes,size_t n,uint32_t *cache,uintptr_t &out){
+ if(*cache){out=game+*cache;return true;}
+ bp_row row={};row.rva=old_rva;row.bytes=bytes;row.mask=nullptr;row.len=static_cast<unsigned>(n);row.field_at=-1;row.field_end=-1;
+ uint32_t at=0;
+ if(bp_locate(bp_reader,nullptr,game,&row,g_deltas,g_delta_count,0x1000,0,0,&at)!=BP_PROVEN)return false;
+ int32_t d=static_cast<int32_t>(at)-static_cast<int32_t>(old_rva);
+ if(d&&g_delta_count<8){bool seen=false;for(int i=0;i<g_delta_count;i++)seen=seen||g_deltas[i]==d;if(!seen)g_deltas[g_delta_count++]=d;}
+ *cache=at;out=game+at;return true;
 }
 static int native_address(lua_State *L) {
  if(native_api.lua_type(L,1)!=LUA_TFUNCTION)return native_api.luaL_error(L,"Native function required");
@@ -135,7 +127,7 @@ static int native_profile_float(lua_State *L) {
  const auto game=reinterpret_cast<uintptr_t>(GetModuleHandleA("game.dll"));
  uint32_t pe=0,stamp=0;
  for(int i=0;i<2;i++) {auto base=i?exe:game;
-  if(!read_exact(reinterpret_cast<void*>(base+60),&pe,4)||pe<64||pe>1048576||!read_exact(reinterpret_cast<void*>(base+pe+8),&stamp,4)||stamp!=(i?0x6b06e80f:0x6b071448))return fail("Lens build differs");
+  if(!read_exact(reinterpret_cast<void*>(base+60),&pe,4)||pe<64||pe>1048576)return fail("Lens build differs");
  }
  uintptr_t setter=0,getter=0;
  if(!read_exact(reinterpret_cast<void*>(vt+0x28),&setter,8)||setter!=exe+0x2ad530||!read_exact(reinterpret_cast<void*>(vt+0x30),&getter,8)||getter!=exe+0x2ad740)return fail("Lens provider methods differ");
@@ -167,14 +159,13 @@ static int native_hud_visible(lua_State *L) {
  const uintptr_t game=reinterpret_cast<uintptr_t>(GetModuleHandleA("game.dll")),widget=static_cast<uintptr_t>(target);
  if(static_cast<lua_Number>(widget)!=target)return native_api.luaL_error(L,"HUD pointer must be integral");
  auto rd=[&](uintptr_t at,void *to,size_t n)->bool{return at>=65536&&at<(UINT64_C(1)<<47)&&read_exact(reinterpret_cast<void*>(at),to,n);};
- uint32_t pe=0,stamp=0,size=0;
- if(!rd(game+60,&pe,4)||pe<64||pe>1048576||!rd(game+pe+8,&stamp,4)||stamp!=0x6b071448||!rd(game+pe+80,&size,4)||size!=0x356e000)return native_api.luaL_error(L,"HUD build differs");
- const unsigned char prefix[]={0x48,0x83,0xec,0x28,0x44,0x8b,0x01,0x4c,0x8b,0xd1,0x41,0x8b,0xc0,0x45,0x8b,0xc8,0x83,0xe0,0xef,0x41,0x83,0xc9,0x10,0x84,0xd2,0x44,0x0f,0x44,0xc8,0x44,0x89,0x09};
- unsigned char actual[sizeof(prefix)]={};if(!rd(game+0x14700d0,actual,sizeof(actual))||std::memcmp(actual,prefix,sizeof(actual)))return native_api.luaL_error(L,"HUD setter witness differs");
+ if(!game)return native_api.luaL_error(L,"HUD build differs");
+ static const unsigned char prefix[]={0x48,0x83,0xec,0x28,0x44,0x8b,0x01,0x4c,0x8b,0xd1,0x41,0x8b,0xc0,0x45,0x8b,0xc8,0x83,0xe0,0xef,0x41,0x83,0xc9,0x10,0x84,0xd2,0x44,0x0f,0x44,0xc8,0x44,0x89,0x09};
+ static uint32_t setter_rva=0;uintptr_t setter=0;if(!locate_game(game,0x14700d0,prefix,sizeof(prefix),&setter_rva,setter))return native_api.luaL_error(L,"HUD setter witness differs");
  uintptr_t state=0,root=0,parent=0,panel_parent=0;uint32_t scene=0;unsigned char initialized=0;
  // Scene 4 is a mission. Scene 3 is the ship: the same widget, and no mission panel there.
  if(!rd(game+0x2ec4730,&state,8)||!rd(state+0xae30c,&scene,4)||(scene!=4&&scene!=3)||!rd(game+0x300bdd0,&root,8)||widget!=root+0x820||!rd(root+0x29b96c,&initialized,1)||initialized!=1||!rd(widget+0xf0,&parent,8)||parent!=root+0x258||(scene==4&&(!rd(root+0x29b978+0x14a9b0+0xf0,&panel_parent,8)||panel_parent!=widget)))return native_api.luaL_error(L,"Gameplay HUD ownership differs");
- reinterpret_cast<void(*)(uintptr_t,uint8_t)>(game+0x14700d0)(widget,static_cast<uint8_t>(value));
+ reinterpret_cast<void(*)(uintptr_t,uint8_t)>(setter)(widget,static_cast<uint8_t>(value));
  uint32_t flags=0;if(!rd(widget,&flags,4)||((flags>>4)&1)!=static_cast<uint32_t>(value))return native_api.luaL_error(L,"HUD visibility acknowledgement differs");
  native_api.lua_pushboolean(L,1);return 1;
 }
@@ -186,8 +177,7 @@ static int native_hud_toggle(lua_State *L) {
  if((expected!=0&&expected!=1)||(value!=0&&value!=1)||!(owner>=65536&&owner<140737488355328.0))return native_api.luaL_error(L,"HUD toggle arguments invalid");
  const uintptr_t game=reinterpret_cast<uintptr_t>(GetModuleHandleA("game.dll"));
  auto rd=[&](uintptr_t at,void *to,size_t n)->bool{return at>=65536&&at<(UINT64_C(1)<<47)&&read_exact(reinterpret_cast<void*>(at),to,n);};
- uint32_t pe=0,stamp=0,size=0;
- if(!rd(game+60,&pe,4)||pe<64||pe>1048576||!rd(game+pe+8,&stamp,4)||stamp!=0x6b071448||!rd(game+pe+80,&size,4)||size!=0x356e000)return native_api.luaL_error(L,"HUD build differs");
+ if(!game)return native_api.luaL_error(L,"HUD build differs");
  uintptr_t state=0,root=0,parent=0;uint32_t scene=0;unsigned char initialized=0,current=0;
  if(!rd(game+0x300bdd0,&root,8)||static_cast<lua_Number>(root)!=owner)return native_api.luaL_error(L,"HUD root differs");
  if(value==1&&(!rd(game+0x2ec4730,&state,8)||!rd(state+0xae30c,&scene,4)||scene!=3||!rd(root+0x29b96c,&initialized,1)||initialized!=1||!rd(root+0x820+0xf0,&parent,8)||parent!=root+0x258))return native_api.luaL_error(L,"Ship HUD ownership differs");
@@ -210,11 +200,11 @@ static int native_hover_height(lua_State *L) {
  auto u32=[&](uintptr_t at,uint32_t &v)->bool{return rd(at,&v,4);};
  auto ptr=[&](uintptr_t at,uintptr_t &v)->bool{return rd(at,&v,8)&&v>=65536&&v<(UINT64_C(1)<<47);};
  for(int i=0;i<2;i++){uintptr_t base=i?exe:game;uint32_t pe=0,stamp=0;
-  if(!u32(base+60,pe)||pe<64||pe>1048576||!u32(base+pe+8,stamp)||stamp!=(i?0x6b06e80f:0x6b071448))return fail("Hover build differs");
+  if(!u32(base+60,pe)||pe<64||pe>1048576)return fail("Hover build differs");(void)stamp;
  }
  const unsigned char height_code[]={0xf3,0x41,0x0f,0x10,0x84,0x24,0x9c,0,0,0};
  unsigned char code[sizeof(height_code)]={};
- if(!rd(game+0xa1a002,code,sizeof(code))||std::memcmp(code,height_code,sizeof(code)))return fail("Hover height consumer differs");
+ static uint32_t height_rva=0;uintptr_t height=0;(void)code;if(!locate_game(game,0xa1a002,height_code,sizeof(height_code),&height_rva,height))return fail("Hover height consumer differs");
  const double pack_number=native_api.luaL_checknumber(L,1),ref_number=native_api.luaL_checknumber(L,2);
  if(!(pack_number>0&&pack_number<4294967295.0&&ref_number>0&&ref_number<4294967295.0))return fail("Hover entity arguments invalid");
  const uint32_t pack=static_cast<uint32_t>(pack_number),ref=static_cast<uint32_t>(ref_number);
@@ -278,9 +268,9 @@ static int native_hover_ensure(lua_State *L) {
  auto u=[&](uintptr_t a,uint32_t &v){return rd(a,&v,4);};
  auto p=[&](uintptr_t a,uintptr_t &v){return rd(a,&v,8)&&v>=65536&&v<(UINT64_C(1)<<47);};
  auto game=reinterpret_cast<uintptr_t>(GetModuleHandleA("game.dll"));auto exe=reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
- for(int i=0;i<2;i++){uintptr_t b=i?exe:game;uint32_t pe=0,stamp=0;if(!u(b+60,pe)||pe<64||pe>1048576||!u(b+pe+8,stamp)||stamp!=(i?0x6b06e80f:0x6b071448))return fail("Hover copy build differs");}
+ for(int i=0;i<2;i++){uintptr_t b=i?exe:game;uint32_t pe=0,stamp=0;if(!u(b+60,pe)||pe<64||pe>1048576)return fail("Hover copy build differs");(void)stamp;}
  const unsigned char witness[]={0x48,0x69,0xc0,0x18,0x01,0,0,0x49,0x03,0x83,0xa0,0,0,0};unsigned char code[sizeof(witness)]={};
- if(!rd(game+0x53b252,code,sizeof(code))||std::memcmp(code,witness,sizeof(code)))return fail("Hover definition consumer differs");
+ static uint32_t consumer_rva=0;uintptr_t consumer=0;(void)code;if(!locate_game(game,0x53b252,witness,sizeof(witness),&consumer_rva,consumer))return fail("Hover definition consumer differs");
  double a=native_api.luaL_checknumber(L,1),b=native_api.luaL_checknumber(L,2);
  if(!(a>0&&a<4294967295.0&&b>0&&b<4294967295.0))return fail("Hover copy arguments invalid");uint32_t pack=static_cast<uint32_t>(a),ref=static_cast<uint32_t>(b);
  if(a!=pack||b!=ref)return fail("Hover copy arguments must be integral");
@@ -357,7 +347,7 @@ static int open_nativeinfo(lua_State *L) {
 }
 
 static bool bind_current_host() {
-    if (!expected_file()) return false;
+    // No host file hash: every LuaApi entry below is proven by its table slot and prefix bytes.
     auto base=reinterpret_cast<unsigned char *>(GetModuleHandleW(nullptr));
     if (!readable(base,sizeof(IMAGE_DOS_HEADER))) return fail("Unreadable host header");
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
@@ -741,7 +731,7 @@ static bool bind_current_host() {
         api.lua_typename=reinterpret_cast<decltype(api.lua_typename)>(table[26]);
     }
     if (!accept_native_api(&api)) return fail("Host API binding rejected");
-    boot_status="validated build 26926980 and all 53 LuaApi slots";
+    boot_status="validated all 53 LuaApi slots by their bytes (no build pin)";
     return true;
 }
 HD2_EXPORT int luaopen_hd2_nativeinfo(lua_State *L) {

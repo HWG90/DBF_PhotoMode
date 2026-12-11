@@ -103,8 +103,8 @@ do
  assert(b.snapshot()==nil and b.snapshot(before)==nil and not b.set(before,0)and#f.writes==0)
  f.u32(f.manager+0x98,1);local fresh=assert(b.snapshot());assert(fresh.identity==before.identity and fresh.value==6 and b.set(fresh,0))
 end
--- Constructor refuses the build/code contract before any data writes.
-for _,change in ipairs({'stamp','size','gate','registry'})do
+-- Constructor refuses the code contract before any data writes (the build stamp is not checked: no build pin).
+for _,change in ipairs({'size','gate','registry'})do
  local f=fixture();if change=='stamp'then f.u32(f.memory.game+0x88,0)elseif change=='size'then f.u32(f.memory.game+0xd0,0)elseif change=='gate'then f.put(f.memory.game+0xa1a157,'\0')else f.put(f.memory.exe+0xa0650,'\0')end
  assert(not pcall(M.new,f.sr,f.memory)and#f.writes==0)
 end

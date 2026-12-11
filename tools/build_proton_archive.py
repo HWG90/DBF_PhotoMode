@@ -170,7 +170,7 @@ local P=TEST_MOD.require('src/cffi.lua')
 local address=tonumber(P.ffi.cast('uintptr_t',newproxy()))
 return paths[1],address
 """)
-            assert (path, address) == (str(lll / 'Native/hd2_nativeinfo_d165d51614174ca8.dll'), 4096), (path, address)
+            assert (path, address) == (str(lll / 'Native/hd2_nativeinfo_5d19a385817c23b6.dll'), 4096), (path, address)
             assert host.eval('TEST_MOD.config_dir') == str(lll / 'Settings' / MOD_ID)
             name, data = next(iter(libraries.items()))
             (lll / 'Native' / name).write_bytes(data[:-1])

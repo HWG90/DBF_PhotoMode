@@ -7,7 +7,7 @@ function M.new(sr,memory,bridge)
  local function ptr(at)local p=pointer(memory.read(at,8),0);assert(p>=65536 and p<2^47,'Renderer pointer invalid');return p end
  local function word(at)return u32(memory.read(at,4),0)end
  local function check()
-  local pe=word(memory.exe+60);assert(word(memory.exe+pe+8)==0x6b06e80f,'Renderer build differs')
+  local pe=word(memory.exe+60);assert(pe>=64 and pe<1048576,'Renderer build differs')
   assert(memory.function_address(sr.Renderer.resource)==memory.exe+0x3fa910,'Renderer getter differs')
   assert(memory.read(memory.exe+0x103e8d,6)=='\139\133\144\004\000\000'and memory.read(memory.exe+0x103e9c,7)=='\072\139\133\128\004\000\000','Renderer cache consumer differs')
   local renderer=ptr(ptr(memory.exe+0x2412bb8)+0x338);return renderer

@@ -93,7 +93,7 @@ entry={live_lua_api=1,name='War Journalist',
     return scene
    end
    local host_native=mod.require('src/host_native.lua');local memory=host_native.memory();local bridge=host_native.open()
-   local open,why=package.loadlib(host_native.library('hd2_nativeinfo_4743a8643a939934.dll'),'luaopen_hd2_nativeinfo');assert(open,why);local native=open()
+   local open,why=package.loadlib(host_native.library('hd2_nativeinfo_ecda25bcea765710.dll'),'luaopen_hd2_nativeinfo');assert(open,why);local native=open()
    local resources=mod.require('src/steam_scene_resources.lua').new(sr,memory,bridge)
    resources.depth.bind=function(material,slot,resource)assert(slot=='diffuse_map');return native.depth_bind(material,resource)end
    local overlay=mod.require('src/steam_scene_overlay.lua').new(sr,resources.depth,true,{present=resources.registered},resources.color)
@@ -117,7 +117,7 @@ entry={live_lua_api=1,name='War Journalist',
    return mod.require('src/windows_dof_override.lua').new(sr,mod.log,deps.lens,mod.require('src/windows_native_dof.lua'))
   end
   else deps.load_native_lens=function(sr)
-   return mod.require('src/steam_native_lens.lua').new(sr,mod.require('src/host_native.lua'),mod.require('src/steam_lens_model.lua'),deps.lens,'hd2_nativeinfo_d165d51614174ca8.dll')
+   return mod.require('src/steam_native_lens.lua').new(sr,mod.require('src/host_native.lua'),mod.require('src/steam_lens_model.lua'),deps.lens,'hd2_nativeinfo_5d19a385817c23b6.dll')
   end end
   deps.camera_signals=mod.require('src/windows_camera_signals.lua');deps.handycam_ads=mod.require('src/windows_handycam_ads.lua')
   deps.engine_shader_lens=engine_host
@@ -202,7 +202,7 @@ entry={live_lua_api=1,name='War Journalist',
   if not engine_host then deps.input_policy.pointer_clip=function(active)
    if not pointer_native then
     if not active then return true end
-    local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_d165d51614174ca8.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
+    local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_5d19a385817c23b6.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
     pointer_native=assert(open());assert(type(pointer_native.pointer_clip)=='function','Pointer confinement bridge unavailable')
    end
    return pointer_native.pointer_clip(active and 1 or 0)

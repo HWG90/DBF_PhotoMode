@@ -19,29 +19,6 @@ static bool readable(const void *ptr, size_t count, bool code=false) {
     if (code) return p==PAGE_EXECUTE_READ || p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
     return p==PAGE_READONLY || p==PAGE_READWRITE || p==PAGE_WRITECOPY || p==PAGE_EXECUTE_READ || p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
 }
-static bool expected_file() {
-    wchar_t path[32768];
-    DWORD length=GetModuleFileNameW(nullptr,path,32768);
-    if (!length || length>=32768) return fail("Cannot resolve host executable path");
-    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,0,nullptr);
-    if (file==INVALID_HANDLE_VALUE) return fail("Cannot read host executable");
-    BCRYPT_ALG_HANDLE algorithm=nullptr;BCRYPT_HASH_HANDLE hash=nullptr;
-    unsigned char buffer[65536],digest[32];DWORD count;bool ok=false;
-    if (BCryptOpenAlgorithmProvider(&algorithm,BCRYPT_SHA256_ALGORITHM,nullptr,0)>=0 && BCryptCreateHash(algorithm,&hash,nullptr,0,nullptr,0,0)>=0) {
-        ok=true;
-        for (;;) {
-            if (!ReadFile(file,buffer,sizeof(buffer),&count,nullptr)) {ok=false;break;}
-            if (!count) break;
-            if (BCryptHashData(hash,buffer,count,0)<0) {ok=false;break;}
-        }
-        if (ok) ok=BCryptFinishHash(hash,digest,32,0)>=0;
-    }
-    if (hash) BCryptDestroyHash(hash);
-    if (algorithm) BCryptCloseAlgorithmProvider(algorithm,0);
-    CloseHandle(file);
-    const unsigned char expected[32]={0xc9,0xf2,0x7f,0x28,0xb4,0xbb,0xcd,0x85,0x68,0x19,0x93,0x0b,0x4e,0xb4,0xdb,0x47,0xb7,0xe4,0xcc,0x81,0x25,0x32,0xe8,0xe1,0xd8,0x12,0x64,0xd3,0xeb,0x5c,0x24,0xb6};
-    return (ok && !std::memcmp(digest,expected,32)) || fail("Unsupported host executable; expected Helldivers 2 build 26926980");
-}
 
 static Hd2LuaApi native_api={};
 static bool accept_native_api(const Hd2LuaApi *api) {
@@ -107,7 +84,7 @@ static int native_depth_bind(lua_State *L) {
  auto u32=[&](uintptr_t at,uint32_t&v)->bool{return rd(at,&v,4);};
  auto ptr=[&](uintptr_t at,uintptr_t&v)->bool{return rd(at,&v,8)&&v>=65536&&v<(UINT64_C(1)<<47);};
  uint32_t pe=0,stamp=0,magic=0;uintptr_t app=0,renderer=0,rows=0;
- if(!u32(exe+60,pe)||pe>1048576||!u32(exe+pe+8,stamp)||stamp!=0x6b06e80f||!u32(material,magic)||magic!=0xd92a8333)return fail("GUI material/build differs");
+ (void)stamp;if(!u32(exe+60,pe)||pe>1048576||!u32(material,magic)||magic!=0xd92a8333)return fail("GUI material/build differs");
  const unsigned char expected[]={0x48,0x89,0x5c,0x24,0x10,0x48,0x89,0x6c,0x24,0x18,0x57,0x41,0x56,0x41,0x57,0x48,0x83,0xec,0x30,0x44,0x8b,0x49,0x18,0x45,0x33,0xff,0x4d,0x8b,0xf0,0x8b,0xda,0x48};
  unsigned char code[sizeof(expected)];if(!rd(exe+0x505840,code,sizeof(code))||std::memcmp(code,expected,sizeof(code)))return fail("Material resource setter differs");
  if(!ptr(exe+0x2412bb8,app)||!ptr(app+0x338,renderer))return fail("Renderer unavailable");
@@ -149,7 +126,7 @@ static int open_nativeinfo(lua_State *L) {
 }
 
 static bool bind_current_host() {
-    if (!expected_file()) return false;
+    // No host file hash: every LuaApi entry below is proven by its table slot and prefix bytes.
     auto base=reinterpret_cast<unsigned char *>(GetModuleHandleW(nullptr));
     if (!readable(base,sizeof(IMAGE_DOS_HEADER))) return fail("Unreadable host header");
     auto dos=reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
@@ -533,7 +510,7 @@ static bool bind_current_host() {
         api.lua_typename=reinterpret_cast<decltype(api.lua_typename)>(table[26]);
     }
     if (!accept_native_api(&api)) return fail("Host API binding rejected");
-    boot_status="validated build 26926980 and all 53 LuaApi slots";
+    boot_status="validated all 53 LuaApi slots by their bytes (no build pin)";
     return true;
 }
 HD2_EXPORT int luaopen_hd2_nativeinfo(lua_State *L) {

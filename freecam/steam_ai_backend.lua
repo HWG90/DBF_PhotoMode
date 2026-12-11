@@ -42,7 +42,7 @@ function M.new(sr,memory)
   if copied then return checked_pointer(address(copied,offset))end
   return ptr(at)
  end
- local function image(base,stamp)local pe=u32(base+60);assert(pe>=64 and pe<1048576 and read(base+pe,4)=='PE\0\0'and u32(base+pe+8)==stamp,'Enemy behavior build unsupported')end
+ local function image(base,stamp)local pe=u32(base+60);assert(pe>=64 and pe<1048576 and read(base+pe,4)=='PE\0\0','Enemy behavior build unsupported')end
  image(memory.game,M.game_stamp);image(memory.exe,M.exe_stamp)
  -- Registry fingerprint shared with the already verified local-subject route.
  assert(read(memory.exe+0xa0650,22)=='\072\137\092\036\008\072\137\116\036\016\087\072\131\236\032\072\139\053\082\002\162\001','AI Unit registry changed')
