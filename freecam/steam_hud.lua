@@ -23,16 +23,22 @@ function M.new(sr,log,memory,setter,toggler)
  local signature='\072\131\236\040\068\139\001\076\139\209\065\139\192\069\139\200\131\224\239\065\131\201\016\132\210\068\015\068\200\068\137\009'
  -- The native bridge finds the setter itself (byte_proof.h); here the code only has to still be there: in place, or the
  -- one copy within 0x1000 of it (8.0.1 moved this block by -0x10). Two copies or none turn the HUD backend off.
- -- Read page by page (a cold neighbour page must not hide the one that holds it); a copy across a page edge is
- -- found by the overlap.
- local hits,low,high=0,game+0x14700d0-0x1000,game+0x14700d0+0x1000
- local page=low-low%0x1000
- while page<high do
-  local from=math.max(page,low);local count=math.min(page+0x1000,high)-from+#signature-1
+ -- Whole pages (the bridge reads at most 4096 bytes, and one cold neighbour page must not hide the page that
+ -- holds it), then the bytes across each page edge, so a copy on an edge is still seen. Each copy counted once.
+ local low,high,seen,hits=game+0x14700d0-0x1000,game+0x14700d0+0x1000,{},0
+ local function scan(from,count)
   local ok,s=pcall(memory.read,from,count)
-  if ok and type(s)=='string' then local at=1;while true do local i=s:find(signature,at,true);if not i or from+i-1>high then break end;hits=hits+1;at=i+1 end end
-  page=page+0x1000
+  if not ok or type(s)~='string' then return end
+  local at=1
+  while true do
+   local i=s:find(signature,at,true);if not i then break end
+   local where=from+i-1
+   if where>=low and where<=high and not seen[where] then seen[where]=true;hits=hits+1 end
+   at=i+1
+  end
  end
+ local page=low-low%0x1000
+ while page<high do scan(page,0x1000);scan(page+0x1000-#signature+1,2*#signature-2);page=page+0x1000 end
  assert(hits==1,'HUD visibility binding differs')
  if not setter then
   local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_5d19a385817c23b6.dll'),'luaopen_hd2_nativeinfo');assert(open,why)

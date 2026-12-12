@@ -12,15 +12,16 @@ local function fixture()
   if at==game+128 then return'PE\0\0'end
   if at==game+128+8 then return u(0x6b071448)end
   if at==game+128+80 then return u(0x356e000)end
-  if at>=game+0x14700d0-0x1000 and at<game+0x14700d0+0x1000 and n>=#signature then
+  if at>=game+0x14700d0-0x2000 and at<game+0x14700d0+0x1000 and n>=#signature then
+   assert(n<=4096,'bridge reads at most 4096 bytes')
    local w=string.rep('\0',0x3000)
    if not f.bad_signature then
-    local place=0x1000-(f.moved or 0)
+    local place=0x2000-(f.moved or 0)
     w=w:sub(1,place)..signature..w:sub(place+#signature+1)
-    if f.twice then w=w:sub(1,0x100)..signature..w:sub(0x100+#signature+1)end
+    if f.twice then w=w:sub(1,0x1100)..signature..w:sub(0x1100+#signature+1)end
    end
-   if f.cold_neighbour and at<game+0x14700d0-0xd0 then error('cold page')end
-   local off=at-(game+0x14700d0-0x1000)
+   if f.cold_neighbour and at<game+0x14700d0-0xd0 then error('Protected native read failed')end
+   local off=at-(game+0x14700d0-0x2000)
    return w:sub(off+1,off+n)
   end
   if at==game+0x2ec4730 then return p(f.state)end
