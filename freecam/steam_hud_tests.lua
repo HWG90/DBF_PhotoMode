@@ -12,7 +12,14 @@ local function fixture()
   if at==game+128 then return'PE\0\0'end
   if at==game+128+8 then return u(0x6b071448)end
   if at==game+128+80 then return u(0x356e000)end
-  if at==game+0x14700d0 then return f.bad_signature and string.rep('\0',#signature)or signature end
+  if at==game+0x14700d0-0x1000 then
+   assert(n==0x2000+#signature,'HUD witness window size')
+   if f.bad_signature then return string.rep('\0',n)end
+   local at2=0x1000-(f.moved or 0)
+   local w=string.rep('\0',at2)..signature..string.rep('\0',n-at2-#signature)
+   if f.twice then w=signature..w:sub(#signature+1)end
+   return w
+  end
   if at==game+0x2ec4730 then return p(f.state)end
   if at==game+0x300bdd0 then return p(f.root)end
   if at==f.state+0xae30c then return u(f.scene)end
@@ -59,6 +66,8 @@ f.unreadable=false;assert(h.release()and f.visible and not h.status().pending_re
 f=fixture();h=f.new();f.partial=true;assert(not h.set(true));assert(f.visible and #f.writes==2 and not h.status().native_owned)
 -- Refuse old bindings/parents before mutation.
 f=fixture();f.bad_signature=true;assert(not pcall(f.new)and#f.writes==0)
+f=fixture();f.moved=0x10;local moved=f.new();assert(moved)
+f=fixture();f.twice=true;assert(not pcall(f.new)and#f.writes==0)
 f=fixture();h=f.new();f.bad_parent=true;assert(not h.set(true)and#f.writes==0)
 -- The ship (scene 3): the same widget, gated on its own parent only; a ship without it has
 -- no HUD to hide, and the scene is part of the lease.
