@@ -52,8 +52,8 @@ def build(data):
    with p.open('rb')as f:f.seek(at);compressed=f.read(size)
    checks[(name,at,size)]=hashlib.sha256(compressed).hexdigest()
  assert len(checks)<=32 and sum(size for _,_,size in checks)<=16*1024*1024
- # The game build these witnesses come from. The helper refuses any other install; it is
- # told the build with each launch, so a game update changes this file, not the helper.
+ # The game build these witnesses come from: a label for the helper's log since helper 1.3.5 (no build lock).
+ # The witnesses above are what decide the scene backend; regenerate this file after a game update.
  game={'exe_sha256':hashlib.sha256((Path(data).parent/'bin/helldivers2.exe').read_bytes()).hexdigest(),
   'dll_sha256':hashlib.sha256((Path(data)/'game/game.dll').read_bytes()).hexdigest()}
  manifest={'version':1,'resource':archive,'resource_type':'27862fe24795319c','render_config_sha256':hashlib.sha256(body).hexdigest(),'color':color[0],'depth':depth[0],'copy_generator':copy_generator,

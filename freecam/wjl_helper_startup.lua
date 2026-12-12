@@ -52,8 +52,8 @@ function M.config(mod,sr)
  local witness=contract.id..'|'..token
  assert(type(contract.resource)=='string'and contract.resource:match('^%x+$')and #contract.resource==16,'Invalid renderer resource')
  assert(type(contract.resource_type)=='string'and contract.resource_type:match('^%x+$')and #contract.resource_type==16,'Invalid renderer resource type')
- -- The game build this release was made for. The helper refuses any other install; naming
- -- it here keeps one helper file across game updates.
+ -- The game build the render contract was generated from. Since helper 1.3.5 it is a label in
+ -- the helper's log only (no build lock); the contract's byte witnesses decide the scene backend.
  local game=contract.game
  assert(type(game)=='table','The render contract names no game build')
  for _,key in ipairs({'exe_sha256','dll_sha256'})do

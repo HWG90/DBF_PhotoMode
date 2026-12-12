@@ -39,6 +39,17 @@ static uint64_t resource_hash(const unsigned char *bytes, size_t length) {
     value ^= value >> 47; value *= mix; return value ^ (value >> 47);
 }
 
+static int pe_image_file(const wchar_t *path) {
+    /* MZ header, e_lfanew in range, PE signature: the file is a Windows image. No build identity. */
+    unsigned char head[4096]; DWORD read = 0, at; HANDLE file;
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    if (!ReadFile(file, head, sizeof(head), &read, NULL)) read = 0;
+    CloseHandle(file);
+    if (read < 64 || head[0] != 'M' || head[1] != 'Z') return 0;
+    at = (DWORD)head[60] | (DWORD)head[61] << 8 | (DWORD)head[62] << 16 | (DWORD)head[63] << 24;
+    return at >= 64 && at + 4 <= read && !memcmp(head + at, "PE\0\0", 4);
+}
 static int hash_file(const wchar_t *path, char output[65]) {
     BCRYPT_ALG_HANDLE algorithm = NULL;
     BCRYPT_HASH_HANDLE hash = NULL;
@@ -84,9 +95,9 @@ static void initialize(void) {
     wcscpy_s(game_root, 32768, executable);
     end = wcsrchr(game_root, L'\\'); if (!end) return; *end = 0;
     end = wcsrchr(game_root, L'\\'); if (!end || _wcsicmp(end, L"\\bin")) return; *end = 0;
-    if (!hash_file(executable, hash) || strcmp(hash, EXE_SHA)) return;
+    (void)hash; if (!pe_image_file(executable)) return;  /* EXE_SHA is a label (no build lock) */
     if (!GetModuleHandleW(L"game.dll") || !GetModuleFileNameW(GetModuleHandleW(L"game.dll"), module, 32768)) return;
-    if (!hash_file(module, hash) || strcmp(hash, GAME_SHA)) return;
+    if (!pe_image_file(module)) return;      /* GAME_SHA is a label (no build lock) */
     supported = 1;
 }
 
