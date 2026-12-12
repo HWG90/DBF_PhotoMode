@@ -12,13 +12,16 @@ local function fixture()
   if at==game+128 then return'PE\0\0'end
   if at==game+128+8 then return u(0x6b071448)end
   if at==game+128+80 then return u(0x356e000)end
-  if at==game+0x14700d0-0x1000 then
-   assert(n==0x2000+#signature,'HUD witness window size')
-   if f.bad_signature then return string.rep('\0',n)end
-   local at2=0x1000-(f.moved or 0)
-   local w=string.rep('\0',at2)..signature..string.rep('\0',n-at2-#signature)
-   if f.twice then w=signature..w:sub(#signature+1)end
-   return w
+  if at>=game+0x14700d0-0x1000 and at<game+0x14700d0+0x1000 and n>=#signature then
+   local w=string.rep('\0',0x3000)
+   if not f.bad_signature then
+    local place=0x1000-(f.moved or 0)
+    w=w:sub(1,place)..signature..w:sub(place+#signature+1)
+    if f.twice then w=w:sub(1,0x100)..signature..w:sub(0x100+#signature+1)end
+   end
+   if f.cold_neighbour and at<game+0x14700d0-0xd0 then error('cold page')end
+   local off=at-(game+0x14700d0-0x1000)
+   return w:sub(off+1,off+n)
   end
   if at==game+0x2ec4730 then return p(f.state)end
   if at==game+0x300bdd0 then return p(f.root)end
@@ -67,6 +70,7 @@ f=fixture();h=f.new();f.partial=true;assert(not h.set(true));assert(f.visible an
 -- Refuse old bindings/parents before mutation.
 f=fixture();f.bad_signature=true;assert(not pcall(f.new)and#f.writes==0)
 f=fixture();f.moved=0x10;local moved=f.new();assert(moved)
+f=fixture();f.moved=0x10;f.cold_neighbour=true;assert(f.new())
 f=fixture();f.twice=true;assert(not pcall(f.new)and#f.writes==0)
 f=fixture();h=f.new();f.bad_parent=true;assert(not h.set(true)and#f.writes==0)
 -- The ship (scene 3): the same widget, gated on its own parent only; a ship without it has

@@ -23,9 +23,16 @@ function M.new(sr,log,memory,setter,toggler)
  local signature='\072\131\236\040\068\139\001\076\139\209\065\139\192\069\139\200\131\224\239\065\131\201\016\132\210\068\015\068\200\068\137\009'
  -- The native bridge finds the setter itself (byte_proof.h); here the code only has to still be there: in place, or the
  -- one copy within 0x1000 of it (8.0.1 moved this block by -0x10). Two copies or none turn the HUD backend off.
- local ok,window=pcall(memory.read,game+0x14700d0-0x1000,0x2000+#signature)
- local hits,at=0,1
- while ok and type(window)=='string' do local i=window:find(signature,at,true);if not i then break end;hits=hits+1;at=i+1 end
+ -- Read page by page (a cold neighbour page must not hide the one that holds it); a copy across a page edge is
+ -- found by the overlap.
+ local hits,low,high=0,game+0x14700d0-0x1000,game+0x14700d0+0x1000
+ local page=low-low%0x1000
+ while page<high do
+  local from=math.max(page,low);local count=math.min(page+0x1000,high)-from+#signature-1
+  local ok,s=pcall(memory.read,from,count)
+  if ok and type(s)=='string' then local at=1;while true do local i=s:find(signature,at,true);if not i or from+i-1>high then break end;hits=hits+1;at=i+1 end end
+  page=page+0x1000
+ end
  assert(hits==1,'HUD visibility binding differs')
  if not setter then
   local open,why=package.loadlib(mod.require('src/host_native.lua').library('hd2_nativeinfo_5d19a385817c23b6.dll'),'luaopen_hd2_nativeinfo');assert(open,why)
