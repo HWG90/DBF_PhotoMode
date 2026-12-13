@@ -1,4 +1,4 @@
--- Read the already loaded HUD font; exact-build gates precede descriptor reads.
+-- Read the already loaded HUD font; byte proofs of the loading code precede descriptor reads.
 -- Layout provenance: Epic LUT src/platform/ui_font.lua and Pick-your-bots
 -- Test36 Source/replace_automatons.lua:7061-7089. No scan or memory writes.
 local F={}
@@ -114,12 +114,62 @@ function F.new(memory,game,at,engine_resources,log)
             local function read_address(address,count) return memory.read(at and at(address) or address,count) end
             local function read(offset,count) return read_address(base+offset,count) end
             local pe=u32(read(0x3c,4))
-            if not pe or pe<0x40 or pe>0x1000 or u32(read(pe,4))~=0x4550
-                or u32(read(pe+8,4))~=0x6B071448
-                or u32(read(pe+80,4))~=0x356e000
-                or u32(read(pe+88,4))~=0x30C411B then return nil end
-            local font,atlas=hash(read(0x33121E8,8)),hash(read(0x3312E68,8))
-            local owner=pointer(read(0x33611E8,8))
+            if not pe or pe<0x40 or pe>0x1000 or u32(read(pe,4))~=0x4550 then return nil end
+            -- Byte proof, no build pin: each HUD font global is taken from the instruction
+            -- that loads it (mov reg,[rip+disp32]); the code around it must match.
+            local function global_of(at_rva,code)
+                local disp=u32(code,3); if not disp then return nil end
+                if disp>=0x80000000 then disp=disp-HIGH end
+                return at_rva+7+disp
+            end
+            local function masked(code,pattern)
+                if type(code)~='string' or #code<#pattern then return false end
+                for i=1,#pattern do
+                    if i<4 or i>7 then if code:byte(i)~=pattern:byte(i) then return false end end
+                end
+                return true
+            end
+            local function prove(v)
+                for _,at_rva in ipairs(v.sites) do
+                    local code=read(at_rva,#v.pattern)
+                    if masked(code,v.pattern) then return global_of(at_rva,code) end
+                end
+                -- Moved code: one masked match within 0x1000 of the known sites, read a page at a time.
+                local lo,hi=v.sites[1]-0x1000,v.sites[1]+0x1000
+                lo=lo-lo%0x1000
+                local found,count
+                count=0
+                for page=lo,hi,0x1000 do
+                    local bytes=read(page,0x1000+#v.pattern)
+                    if type(bytes)~='string' then bytes=read(page,0x1000) end
+                    if type(bytes)=='string' then
+                        local i=1
+                        while true do
+                            local a=bytes:find(v.pattern:sub(1,3),i,true)
+                            if not a then break end
+                            local code=bytes:sub(a,a+#v.pattern-1)
+                            if masked(code,v.pattern) then
+                                local g=global_of(page+a-1,code)
+                                if g~=found then count=count+1;found=g end
+                            end
+                            i=a+1
+                        end
+                    end
+                end
+                if count==1 then return found end
+                return nil
+            end
+            local function hex(h)return(h:gsub('..',function(x)return string.char(tonumber(x,16))end))end
+            -- Sites on 27243501 then 26926980; the 4 displacement bytes are ignored.
+            local font_rva=prove({sites={0x13a78e4,0x13a78f4},pattern=hex('488b3d00000000f3450f108ec4000000')})
+            local atlas_rva=prove({sites={0x13a78f4,0x13a7904},pattern=hex('488b3500000000410f28cc450f28dcf30f590df5610401')})
+            local owner_rva=prove({sites={0x13a78d0,0x13a78e0},pattern=hex('488b1d00000000440f28e6f3440f5925984e0401')})
+            if not font_rva or not atlas_rva or not owner_rva then
+                if log then log('Game font code not proven (font '..tostring(font_rva)..', atlas '..tostring(atlas_rva)..', material '..tostring(owner_rva)..'); using stock font')end
+                return nil
+            end
+            local font,atlas=hash(read(font_rva,8)),hash(read(atlas_rva,8))
+            local owner=pointer(read(owner_rva,8))
             local material=owner and hash(read_address(owner+24,8))
             if not font or not atlas or not material then return nil end
             local I,app=sr.IdString64,sr.Application
