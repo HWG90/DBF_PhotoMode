@@ -441,7 +441,7 @@ NAMES = ({f'Assets/{a}{s}' for a in ('9ba626afa44a3aa3.patch_0', 'ee6b1ba7e22d71
          | {'War Journalist/b42c756875139ce2.lua', 'manifest.json', 'PROVENANCE.json', 'INSTALL.txt', 'KNOWN-ISSUES.md',
             'LICENSE-Link.txt', 'LICENSE-Bingus.txt', 'Chef-LICENSE.txt', 'FILES-SHA256.txt'})
 # The WJL helper (war_journalist_helper.exe) the Boot Mod Loader host starts.
-HELPER_SHA256 = 'a6f5f3f6aede55b22627911b0c4429169e98d4378b7ca934cced0e7fa67723ef'
+HELPER_SHA256 = '13aaf560bcee5f62ae44a2b4a4fa7fee966ac1f75208ab06786cd5ac3c1281c0'
 
 
 def zip_mode(addon, release):

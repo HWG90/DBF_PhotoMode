@@ -1495,7 +1495,25 @@
  static wchar_t home[MAX_PATH], request_file[MAX_PATH], response_file[MAX_PATH], events_file[MAX_PATH];
  static wchar_t executable[32768], game_root[32768];
  static int initialized, supported;
-@@ -74,7 +73,7 @@
+@@ -40,6 +39,17 @@
+     value ^= value >> 47; value *= mix; return value ^ (value >> 47);
+ }
+ 
++static int pe_image_file(const wchar_t *path) {
++    /* MZ header, e_lfanew in range, PE signature: the file is a Windows image. No build identity. */
++    unsigned char head[4096]; DWORD read = 0, at; HANDLE file;
++    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
++    if (file == INVALID_HANDLE_VALUE) return 0;
++    if (!ReadFile(file, head, sizeof(head), &read, NULL)) read = 0;
++    CloseHandle(file);
++    if (read < 64 || head[0] != 'M' || head[1] != 'Z') return 0;
++    at = (DWORD)head[60] | (DWORD)head[61] << 8 | (DWORD)head[62] << 16 | (DWORD)head[63] << 24;
++    return at >= 64 && at + 4 <= read && !memcmp(head + at, "PE\0\0", 4);
++}
+ static int hash_file(const wchar_t *path, char output[65]) {
+     BCRYPT_ALG_HANDLE algorithm = NULL;
+     BCRYPT_HASH_HANDLE hash = NULL;
+@@ -74,7 +84,7 @@
      initialized = 1;
      length = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
      if (!length || length + 48 >= MAX_PATH) return;
@@ -1504,7 +1522,19 @@
      wcscat_s(home, MAX_PATH, L"\\Helldivers2"); CreateDirectoryW(home, NULL);
      wcscat_s(home, MAX_PATH, L"\\Steam"); CreateDirectoryW(home, NULL);
      swprintf_s(request_file, MAX_PATH, L"%s\\request.bin", home);
-@@ -143,7 +142,7 @@
+@@ -85,9 +95,9 @@
+     wcscpy_s(game_root, 32768, executable);
+     end = wcsrchr(game_root, L'\\'); if (!end) return; *end = 0;
+     end = wcsrchr(game_root, L'\\'); if (!end || _wcsicmp(end, L"\\bin")) return; *end = 0;
+-    if (!hash_file(executable, hash) || strcmp(hash, EXE_SHA)) return;
++    (void)hash; if (!pe_image_file(executable)) return;  /* EXE_SHA is a label (no build lock) */
+     if (!GetModuleHandleW(L"game.dll") || !GetModuleFileNameW(GetModuleHandleW(L"game.dll"), module, 32768)) return;
+-    if (!hash_file(module, hash) || strcmp(hash, GAME_SHA)) return;
++    if (!pe_image_file(module)) return;      /* GAME_SHA is a label (no build lock) */
+     supported = 1;
+ }
+ 
+@@ -143,7 +153,7 @@
      }
  }
  
@@ -1513,7 +1543,7 @@
      FILE *stream;
      (void)unused; initialize();
      stream = reply_begin(response_file);
-@@ -156,7 +155,7 @@
+@@ -156,7 +166,7 @@
      return 0;
  }
  
@@ -1522,7 +1552,7 @@
      uint32_t index;
      int changed = 0;
      (void)unused;
-@@ -178,7 +177,7 @@
+@@ -178,7 +188,7 @@
      return 0;
  }
  
@@ -1531,7 +1561,7 @@
      uint32_t index;
      (void)unused;
      for (index = 0; index < watch_count; ++index) {
-@@ -190,7 +189,7 @@
+@@ -190,7 +200,7 @@
      return 0;
  }
  
@@ -2021,13 +2051,16 @@
          (unsigned long long)resource_hash((const unsigned char *)home,wcslen(home)*sizeof(wchar_t)));
      single_instance=CreateMutexW(NULL,FALSE,mutex_name);
      if (!single_instance || GetLastError()==ERROR_ALREADY_EXISTS) goto done;
-@@ -385,8 +685,19 @@
+@@ -384,9 +684,20 @@
+     wcscpy_s(game_root,32768,root);
      swprintf_s(executable,32768,L"%s\\bin\\helldivers2.exe",root);
      swprintf_s(dll,32768,L"%s\\data\\game\\game.dll",root);
-     supported=hash_file(executable,hash)&&!strcmp(hash,EXE_SHA)&&hash_file(dll,hash)&&!strcmp(hash,GAME_SHA);
+-    supported=hash_file(executable,hash)&&!strcmp(hash,EXE_SHA)&&hash_file(dll,hash)&&!strcmp(hash,GAME_SHA);
 -    if (!supported) { note("Refused: installed game hashes do not match this service build");goto done; }
-+    if (!supported) { note("Refused: installed game hashes do not match the build War Journalist names");goto done; }
-     note("Stock game hashes verified; awaiting local Lua filesystem client");
+-    note("Stock game hashes verified; awaiting local Lua filesystem client");
++    (void)hash;supported=pe_image_file(executable)&&pe_image_file(dll);  /* 1.3.5: no build lock; the hashes are labels */
++    if (!supported) { note("Refused: the game executable or game.dll is not a Windows image");goto done; }
++    note("Game images present (no build lock); awaiting local Lua filesystem client");
 +    if (contract_id) {
 +        int verified=wjl_verify_contract(root,checks,check_count,resource_value,type_value);
 +        wjl_contract_proof(game_pid,contract_id,token,verified);

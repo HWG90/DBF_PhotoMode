@@ -113,7 +113,25 @@ p.write_text(s)
 p=native/'steam_files.c';s=p.read_text()
 s,n=re.subn(r'static const char EXE_SHA\[\] = "[0-9a-f]*";\nstatic const char GAME_SHA\[\] = "[0-9a-f]*";\n',
  'static char EXE_SHA[65], GAME_SHA[65]; /* from --exe-sha and --game-sha */\n',s)
-assert n==1,'Upstream source changed: stock hashes';p.write_text(s)
+assert n==1,'Upstream source changed: stock hashes'
+# 1.3.5 (game 27243501, Update 8.0.1): no build lock. The two hashes the mod passes are labels for the log only; the
+# service checks that the game's executable and game.dll are PE images, and the stock renderer contract (bundle byte
+# witnesses) still decides the scene backend. A game update no longer refuses the helper.
+s=patch_once(s,'''static int hash_file(const wchar_t *path, char output[65]) {''','''static int pe_image_file(const wchar_t *path) {
+    /* MZ header, e_lfanew in range, PE signature: the file is a Windows image. No build identity. */
+    unsigned char head[4096]; DWORD read = 0, at; HANDLE file;
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    if (!ReadFile(file, head, sizeof(head), &read, NULL)) read = 0;
+    CloseHandle(file);
+    if (read < 64 || head[0] != 'M' || head[1] != 'Z') return 0;
+    at = (DWORD)head[60] | (DWORD)head[61] << 8 | (DWORD)head[62] << 16 | (DWORD)head[63] << 24;
+    return at >= 64 && at + 4 <= read && !memcmp(head + at, "PE\\0\\0", 4);
+}
+static int hash_file(const wchar_t *path, char output[65]) {''','PE image check')
+s=patch_once(s,'''    if (!hash_file(executable, hash) || strcmp(hash, EXE_SHA)) return;''','''    (void)hash; if (!pe_image_file(executable)) return;  /* EXE_SHA is a label (no build lock) */''','exe pin')
+s=patch_once(s,'''    if (!hash_file(module, hash) || strcmp(hash, GAME_SHA)) return;''','''    if (!pe_image_file(module)) return;      /* GAME_SHA is a label (no build lock) */''','game pin')
+p.write_text(s)
 p=native/'steam_service.c';s=p.read_text();s=s.replace('        if (reply[1]) goto done;\n        if (keyboard.state == LLL_KEYBOARD_ACTIVE)', '''        if (reply[1]) goto done;
         {
             static uint32_t last_generation, last_state;
@@ -447,7 +465,11 @@ s=patch_once(s,'''    note("Stock game hashes verified; awaiting local Lua files
     }
 ''','service contract')
 s=patch_once(s,'"Refused: installed game hashes do not match this service build"',
- '"Refused: installed game hashes do not match the build War Journalist names"','refusal wording')
+ '"Refused: the game executable or game.dll is not a Windows image"','refusal wording')
+s=patch_once(s,'    supported=hash_file(executable,hash)&&!strcmp(hash,EXE_SHA)&&hash_file(dll,hash)&&!strcmp(hash,GAME_SHA);',
+ '    (void)hash;supported=pe_image_file(executable)&&pe_image_file(dll);  /* 1.3.5: no build lock; the hashes are labels */','service pin')
+s=patch_once(s,'    note("Stock game hashes verified; awaiting local Lua filesystem client");',
+ '    note("Game images present (no build lock); awaiting local Lua filesystem client");','service note')
 # Movement defaults by key position: the VKs at the US W/A/S/D/Q/E positions in the
 # game's active layout (Z/Q/S/D/A/E on AZERTY). Read-only; no hook or input change.
 s=patch_once(s,'''static int dispatch(const unsigned char *bytes, uint32_t size, HANDLE outgoing) {
@@ -699,7 +721,7 @@ p.write_text(s)
 # What the helper says it is: version information and the manifest MSVC writes by default
 # (asInvoker), embedded. HELPER_VERSION moves only when the helper's code does, so a game
 # update or a release that leaves it alone ships the same file.
-HELPER_VERSION=(1,3,4,0);NAME='war_journalist_helper'
+HELPER_VERSION=(1,3,5,0);NAME='war_journalist_helper'
 (native/(NAME+'.manifest')).write_text('''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">

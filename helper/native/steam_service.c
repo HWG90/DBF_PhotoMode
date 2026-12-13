@@ -684,9 +684,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,PWSTR command,int show
     wcscpy_s(game_root,32768,root);
     swprintf_s(executable,32768,L"%s\\bin\\helldivers2.exe",root);
     swprintf_s(dll,32768,L"%s\\data\\game\\game.dll",root);
-    supported=hash_file(executable,hash)&&!strcmp(hash,EXE_SHA)&&hash_file(dll,hash)&&!strcmp(hash,GAME_SHA);
-    if (!supported) { note("Refused: installed game hashes do not match the build War Journalist names");goto done; }
-    note("Stock game hashes verified; awaiting local Lua filesystem client");
+    (void)hash;supported=pe_image_file(executable)&&pe_image_file(dll);  /* 1.3.5: no build lock; the hashes are labels */
+    if (!supported) { note("Refused: the game executable or game.dll is not a Windows image");goto done; }
+    note("Game images present (no build lock); awaiting local Lua filesystem client");
     if (contract_id) {
         int verified=wjl_verify_contract(root,checks,check_count,resource_value,type_value);
         wjl_contract_proof(game_pid,contract_id,token,verified);

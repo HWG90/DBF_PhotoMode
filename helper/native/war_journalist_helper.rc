@@ -1,7 +1,7 @@
 1 24 "war_journalist_helper.manifest"
 1 VERSIONINFO
-FILEVERSION 1,3,4,0
-PRODUCTVERSION 1,3,4,0
+FILEVERSION 1,3,5,0
+PRODUCTVERSION 1,3,5,0
 FILEFLAGSMASK 0x3f
 FILEFLAGS 0x0
 FILEOS 0x40004
@@ -14,11 +14,11 @@ BEGIN
   BEGIN
    VALUE "CompanyName", "HWG90"
    VALUE "FileDescription", "War Journalist photo mode helper"
-   VALUE "FileVersion", "1.3.4.0"
+   VALUE "FileVersion", "1.3.5.0"
    VALUE "InternalName", "war_journalist_helper"
    VALUE "OriginalFilename", "war_journalist_helper.exe"
    VALUE "ProductName", "War Journalist"
-   VALUE "ProductVersion", "1.3.4.0"
+   VALUE "ProductVersion", "1.3.5.0"
    VALUE "Comments", "Keyboard and mouse isolation and PNG screenshots for the War Journalist photo mode mod for Helldivers 2. https://github.com/HWG90/DBF_PhotoMode"
   END
  END
