@@ -1,11 +1,13 @@
 ![War Journalist](docs/artwork/war-journalist-0.9.7-cover.png)
 
-# War Journalist 1.4.2
+# War Journalist 1.4.3
 
 Photo Mode for Helldivers 2: set up shots with a free camera, lighting,
 poses, bone posing, camera paths and a first-person Handycam.
 
-**[Download War Journalist 1.4.2](https://github.com/HWG90/DBF_PhotoMode/releases/tag/v1.4.2)**: one ZIP for both Boot Mod Loader and Chef's Shared Loader, so there's only one file to get. This is still the first pass of a full rewrite, so not everything from the old version is back yet. Import the ZIP into HD2 Arsenal, make sure War Journalist is switched on, Deploy with the game closed, then start the game. Nothing else to install.
+**[Download War Journalist 1.4.3](https://github.com/HWG90/DBF_PhotoMode/releases/tag/v1.4.3)**: one ZIP for both Boot Mod Loader and Chef's Shared Loader, so there's only one file to get. This is still the first pass of a full rewrite, so not everything from the old version is back yet. Import the ZIP into HD2 Arsenal, make sure War Journalist is switched on, Deploy with the game closed, then start the game. Nothing else to install.
+
+**New in 1.4.3** (Lua 5.1 version): works with game update 8.0.1: the Boot Mod Loader helper starts again, so keys stay in Photo Mode and screenshots are PNG, and small game updates shouldn't stop the helper any more. See the [1.4.3 notes](docs/RELEASE-1.4.3.md).
 
 **New in 1.4.2:** works with game update 8.0.0 (8 December 2026): poses, bone posing, Freeze and picking work with the new Helldiver again. A bone edit the Helldiver can't hold no longer freezes the game, Photo Mode opens in big missions, double-click picks the nearest character within 200 m, and Handycam hands over to the game's sights when you aim. See the [1.4.2 notes](docs/RELEASE-1.4.2.md).
 

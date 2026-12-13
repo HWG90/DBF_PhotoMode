@@ -23,10 +23,9 @@ from test_package import SANDBOXES, prove, sandbox_arg
 # The 1.3.0 assets, as every release since has shipped them.
 ASSETS = Path.home() / 'Worktrees/linux-hd2/wj-1.3.1-windows/dist/review/release-1.3.1/assets-1.3.0'
 # Set by the release session with the release notes; a release build refuses without it.
-RELEASE_DESCRIPTION = ('War Journalist 1.4.2: Photo Mode for Helldivers 2. One download for both Boot Mod Loader and Chef\'s '
-                       'Shared Loader ' + MINIMUM_CHEF + ' or newer. Works with game update 8.0.0 (8 December 2026): poses, bone '
-                       'posing, Freeze and picking work with the new Helldiver. Fixed: a bone edit that froze the game, Photo Mode '
-                       'in big missions, double-click picks, Handycam aiming down sights. On Chef there is no helper: your keys '
+RELEASE_DESCRIPTION = ('War Journalist 1.4.3 (Lua 5.1): Photo Mode for Helldivers 2. One download for both Boot Mod Loader and Chef\'s '
+                       'Shared Loader ' + MINIMUM_CHEF + ' or newer. Works with game update 8.0.1: the Boot Mod Loader helper '
+                       'starts again, and small game updates should not stop it any more. On Chef there is no helper: your keys '
                        'reach the game and screenshots are DDS. AI control and depth shaders are gone for now. Use one War '
                        'Journalist at a time.')
 DEV_DESCRIPTION = ('War Journalist {version}, DEVELOPMENT build: one package for Boot Mod Loader and Chef Shared Loader '
