@@ -129,9 +129,11 @@ function F.new(memory,game,at,engine_resources,log)
                 end
                 return true
             end
+            -- A read the bridge refuses (an unreadable page) is a miss, never an abort.
+            local function try(at_rva,count) local ok,got=pcall(read,at_rva,count); if ok then return got end end
             local function prove(v)
                 for _,at_rva in ipairs(v.sites) do
-                    local code=read(at_rva,#v.pattern)
+                    local code=try(at_rva,#v.pattern)
                     if masked(code,v.pattern) then return global_of(at_rva,code) end
                 end
                 -- Moved code: one masked match within 0x1000 of the known sites, read a page at a time.
@@ -140,8 +142,9 @@ function F.new(memory,game,at,engine_resources,log)
                 local found,count
                 count=0
                 for page=lo,hi,0x1000 do
-                    local bytes=read(page,0x1000+#v.pattern)
-                    if type(bytes)~='string' then bytes=read(page,0x1000) end
+                    -- The bridge refuses reads over 4096 bytes: the page, then the next page's first bytes.
+                    local bytes=try(page,0x1000)
+                    if type(bytes)=='string' then bytes=bytes..(try(page+0x1000,#v.pattern-1) or '') end
                     if type(bytes)=='string' then
                         local i=1
                         while true do
